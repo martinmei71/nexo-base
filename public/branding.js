@@ -124,3 +124,119 @@ export function applyAccent(color, rgb) {
   root.style.setProperty("--accent-soft", `rgba(${r}, 0.14)`);
   root.style.setProperty("--accent-rgb", r);
 }
+
+/**
+ * Renderiza Markdown simple a HTML seguro (sen permitir etiquetas HTML arbitrarias).
+ */
+export function renderMarkdownSafe(md) {
+  const esc = (str) => String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+  const formatInline = (line) => {
+    let out = esc(line);
+    out = out.replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded font-mono text-[11px]" style="background: var(--bg-elevated); color: var(--accent);">$1</code>');
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]*)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="underline hover:opacity-80" style="color: var(--accent);">$1</a>');
+    out = out.replace(/\*\*([^*]+)\*\*/g, '<strong class="font-semibold" style="color: var(--text-primary);">$1</strong>');
+    out = out.replace(/__([^_]+)__/g, '<strong class="font-semibold" style="color: var(--text-primary);">$1</strong>');
+    out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    out = out.replace(/_([^_]+)_/g, '<em>$1</em>');
+    return out;
+  };
+
+  const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+  const out = [];
+  let inCode = false;
+  let codeLines = [];
+  let listType = null;
+
+  const closeList = () => {
+    if (listType === "ul") out.push("</ul>");
+    else if (listType === "ol") out.push("</ol>");
+    listType = null;
+  };
+
+  for (const rawLine of lines) {
+    if (rawLine.trim().startsWith("```")) {
+      closeList();
+      if (!inCode) {
+        inCode = true;
+        codeLines = [];
+      } else {
+        out.push(`<pre class="p-3 rounded-lg border obs-border font-mono text-xs overflow-x-auto my-2" style="background: var(--bg-editor);"><code>${esc(codeLines.join("\n"))}</code></pre>`);
+        inCode = false;
+      }
+      continue;
+    }
+    if (inCode) {
+      codeLines.push(rawLine);
+      continue;
+    }
+
+    const line = rawLine.trim();
+    if (!line) {
+      closeList();
+      continue;
+    }
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
+      closeList();
+      out.push('<hr class="my-3 border-t obs-border" />');
+      continue;
+    }
+    const h3 = line.match(/^###\s+(.+)$/);
+    if (h3) {
+      closeList();
+      out.push(`<h4 class="text-sm font-bold mt-3 mb-1" style="color: var(--text-primary);">${formatInline(h3[1])}</h4>`);
+      continue;
+    }
+    const h2 = line.match(/^##\s+(.+)$/);
+    if (h2) {
+      closeList();
+      out.push(`<h3 class="text-base font-bold mt-3.5 mb-1.5" style="color: var(--text-primary);">${formatInline(h2[1])}</h3>`);
+      continue;
+    }
+    const h1 = line.match(/^#\s+(.+)$/);
+    if (h1) {
+      closeList();
+      out.push(`<h2 class="text-lg font-bold mt-3.5 mb-1.5 tracking-tight" style="color: var(--text-primary);">${formatInline(h1[1])}</h2>`);
+      continue;
+    }
+    const bq = line.match(/^>\s?(.*)$/);
+    if (bq) {
+      closeList();
+      out.push(`<blockquote class="border-l-2 pl-3 py-0.5 my-1.5 text-xs italic" style="border-color: var(--accent); color: var(--text-secondary);">${formatInline(bq[1])}</blockquote>`);
+      continue;
+    }
+    const ul = line.match(/^[-*+]\s+(.+)$/);
+    if (ul) {
+      if (listType !== "ul") {
+        closeList();
+        listType = "ul";
+        out.push('<ul class="list-disc pl-5 space-y-1 my-1.5 text-xs">');
+      }
+      out.push(`<li>${formatInline(ul[1])}</li>`);
+      continue;
+    }
+    const ol = line.match(/^\d+\.\s+(.+)$/);
+    if (ol) {
+      if (listType !== "ol") {
+        closeList();
+        listType = "ol";
+        out.push('<ol class="list-decimal pl-5 space-y-1 my-1.5 text-xs">');
+      }
+      out.push(`<li>${formatInline(ol[1])}</li>`);
+      continue;
+    }
+    closeList();
+    out.push(`<p class="text-xs leading-relaxed my-1.5">${formatInline(line)}</p>`);
+  }
+
+  closeList();
+  if (inCode) {
+    out.push(`<pre class="p-3 rounded-lg border obs-border font-mono text-xs overflow-x-auto my-2" style="background: var(--bg-editor);"><code>${esc(codeLines.join("\n"))}</code></pre>`);
+  }
+  return out.join("");
+}

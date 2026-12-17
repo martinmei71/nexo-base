@@ -1,5 +1,5 @@
 import { requireAuthOrRedirect } from "/auth.js";
-import { loadAndApplyBranding, applyBrandingToDOM, applyThemeMode, applyAccent } from "/branding.js";
+import { loadAndApplyBranding, applyBrandingToDOM, applyThemeMode, applyAccent, renderMarkdownSafe } from "/branding.js";
 import { initSettingsModule } from "/settings-view.js";
 
 function el(id) {
@@ -258,6 +258,17 @@ function connectSSE() {
       } else if (d.type === "branding_updated" && d.branding) {
         currentBranding = applyBrandingToDOM(d.branding);
         settingsModuleApi?.renderBrandingPreview(currentBranding);
+      } else if (d.type === "new_announcement" && d.announcement) {
+        let skipId = "";
+        try { skipId = sessionStorage.getItem("nexo_skip_ann_id") || ""; } catch {}
+        if (skipId !== "pending" && skipId !== String(d.announcement.id)) {
+          showAnnouncementModal(d.announcement, false);
+          api("/api/announcements/ack", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: d.announcement.id })
+          }).catch(() => {});
+        }
       } else if (d.type === "shipment_activity" && Number(d.shipmentId) === Number(selectedShipmentId)) {
         loadActivity(selectedShipmentId);
       }
@@ -1964,6 +1975,24 @@ function wireEvents() {
   el("btnClearNotifs")?.addEventListener("click", () => {
     el("notifList").innerHTML = `<div class="p-4 text-center text-xs" style="color: var(--text-muted);">Non hai notificacións recentes</div>`;
   });
+  el("btn-view-latest-announcement")?.addEventListener("click", async () => {
+    el("notifDropdown")?.classList.add("hidden");
+    try {
+      const res = await api("/api/announcements/latest");
+      if (res.announcement) {
+        showAnnouncementModal(res.announcement, false);
+        api("/api/announcements/ack", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: res.announcement.id })
+        }).catch(() => {});
+      } else {
+        showToast("Non hai novidades publicadas aínda");
+      }
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
 
   // Header User Dropdown
   el("btnUserMenuToggle")?.addEventListener("click", (e) => {
@@ -2516,6 +2545,15 @@ function wireEvents() {
   el("btn-export-report-csv")?.addEventListener("click", exportReportCSV);
   el("btn-print-report-pdf")?.addEventListener("click", printReportPDF);
 
+  const closeAnn = () => {
+    const m = el("modal-announcement");
+    if (!m) return;
+    m.classList.add("hidden");
+    m.classList.remove("flex");
+  };
+  el("btn-close-ann-modal")?.addEventListener("click", closeAnn);
+  el("btn-ack-ann-modal")?.addEventListener("click", closeAnn);
+
   window.addEventListener("hashchange", processHash);
 }
 
@@ -2526,6 +2564,43 @@ function updateHeaderUserDisplay(user) {
   if (el("menu-user-name")) el("menu-user-name").textContent = displayName;
   if (el("menu-user-role")) el("menu-user-role").textContent = user?.role === "admin" ? "Administrador" : "Usuario";
   if (el("comment-author-preview")) el("comment-author-preview").textContent = displayName;
+}
+
+function showAnnouncementModal(ann, isPreview = false) {
+  const modal = el("modal-announcement");
+  if (!modal || !ann) return;
+  if (el("ann-modal-title")) el("ann-modal-title").textContent = ann.title || "Aviso";
+  if (el("ann-modal-meta")) {
+    if (isPreview) {
+      el("ann-modal-meta").textContent = "Vista previa";
+    } else {
+      const dt = ann.publishedAt ? isoToDMY(ann.publishedAt) : "";
+      el("ann-modal-meta").textContent = [ann.publishedBy, dt].filter(Boolean).join(" · ");
+    }
+  }
+  if (el("ann-modal-body")) el("ann-modal-body").innerHTML = renderMarkdownSafe(ann.body || "");
+  modal.dataset.annId = isPreview ? "" : String(ann.id || "");
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+}
+
+async function checkPendingAnnouncement() {
+  try {
+    const res = await api("/api/announcements/pending");
+    const ann = res.announcement;
+    if (!ann) return;
+    let skipId = "";
+    try { skipId = sessionStorage.getItem("nexo_skip_ann_id") || ""; } catch {}
+    if (skipId && String(ann.id) === skipId) return;
+
+    showAnnouncementModal(ann, false);
+    // Marcar como lido en canto se mostra para que non repita en futuros inicios/recargas
+    api("/api/announcements/ack", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: ann.id })
+    }).catch(() => {});
+  } catch {}
 }
 
 // Boot
@@ -2579,7 +2654,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       googleMapsApiKey = key || "";
       if (currentView === "map") renderDestinationsMap();
     },
-    onProfileChanged: (updatedUser) => updateHeaderUserDisplay(updatedUser)
+    onProfileChanged: (updatedUser) => updateHeaderUserDisplay(updatedUser),
+    onPreviewAnnouncement: (ann) => showAnnouncementModal(ann, true)
   });
 
   if (activeShipments.length > 0 && !selectedShipmentId) {
@@ -2591,6 +2667,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (!window.location.hash) {
     switchView("active");
   }
+  checkPendingAnnouncement();
 
   if (window.matchMedia) {
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {

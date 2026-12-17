@@ -124,6 +124,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   ensureColumn("users", "theme", "theme TEXT DEFAULT 'auto'");
   ensureColumn("users", "accent_color", "accent_color TEXT DEFAULT '#f05a28'");
   ensureColumn("users", "accent_color_rgb", "accent_color_rgb TEXT DEFAULT '240, 90, 40'");
+  ensureColumn("users", "last_seen_announcement_id", "last_seen_announcement_id INTEGER NOT NULL DEFAULT 0");
 
   // Indexes (safe)
   db.exec(`
@@ -1189,6 +1190,71 @@ app.put("/api/settings/company", requireAdmin, (req, res) => {
   res.json({ ok: true, ...getCompanySettings() });
 });
 
+function getLoginAnnouncement() {
+  try {
+    const raw = getSetting("login_announcement", "");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.id || (!parsed.title && !parsed.body)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+app.get("/api/announcements/pending", (req, res) => {
+  const ann = getLoginAnnouncement();
+  if (!ann) return res.json({ ok: true, announcement: null });
+  const uRow = db.prepare("SELECT COALESCE(last_seen_announcement_id, 0) AS seen FROM users WHERE id = ?").get(req.user.id);
+  const seen = Number(uRow?.seen || 0);
+  if (Number(ann.id) > seen) {
+    return res.json({ ok: true, announcement: ann });
+  }
+  res.json({ ok: true, announcement: null });
+});
+
+app.get("/api/announcements/latest", (req, res) => {
+  res.json({ ok: true, announcement: getLoginAnnouncement() });
+});
+
+app.post("/api/announcements/ack", (req, res) => {
+  const id = Number(req.body?.id || 0);
+  if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: "id inválido" });
+  db.prepare("UPDATE users SET last_seen_announcement_id = MAX(COALESCE(last_seen_announcement_id, 0), ?) WHERE id = ?")
+    .run(id, req.user.id);
+  res.json({ ok: true });
+});
+
+app.get("/api/admin/announcement", requireAdmin, (req, res) => {
+  res.json({ ok: true, announcement: getLoginAnnouncement() });
+});
+
+app.post("/api/admin/announcement", requireAdmin, (req, res) => {
+  const title = String(req.body?.title || "").trim();
+  const body = String(req.body?.body || "").trim();
+  if (!title || !body) {
+    return res.status(400).json({ error: "Título e corpo en Markdown son obrigatorios." });
+  }
+  if (title.length > 200) {
+    return res.status(400).json({ error: "O título é demasiado longo (máx. 200 caracteres)." });
+  }
+  const ann = {
+    id: Date.now(),
+    title,
+    body,
+    publishedAt: nowISO(),
+    publishedBy: req.user?.full_name || req.user?.username || "Admin"
+  };
+  setSetting("login_announcement", JSON.stringify(ann));
+  broadcast("new_announcement", { announcement: ann }, req.headers["x-client-id"] || null);
+  res.json({ ok: true, announcement: ann });
+});
+
+app.delete("/api/admin/announcement", requireAdmin, (req, res) => {
+  db.prepare("DELETE FROM settings WHERE key = 'login_announcement'").run();
+  res.json({ ok: true });
+});
+
 app.get("/api/settings/archive_states", (req, res) => {
   res.json({ archive_states: getArchiveStates() });
 });
@@ -1776,7 +1842,7 @@ app.get("/api/shipments/export/csv", (req, res) => {
   const outRows = rows.map(r => ({
     "Expedición": `${r.id_envio || ""}${r.id_retorno ? " " + r.id_retorno : ""}`.trim(),
     "ID Envio": r.id_envio || "",
-    "ID Retorno": r.id_retorno || "",
+    "Expedición de Retorno": r.id_retorno || "",
     "Cod. Recollida": r.cod_recollida || "",
     "Empresa": r.empresa || "",
     "Usuario destino": r.user_destino || "",
@@ -1939,7 +2005,7 @@ app.post("/api/shipments/import/csv", (req, res) => {
     for (const row of parsed.rows) {
       // ignora filas baleiras
       const idEnvio = pick(row, "ID Envio") || pick(row, "id_envio") || pick(row, "ID Envio ") || pick(row, "ID Envio");
-      const idRetorno = pick(row, "ID Retorno") || pick(row, "id_retorno");
+      const idRetorno = pick(row, "Expedición de Retorno") || pick(row, "Expedicion de Retorno") || pick(row, "ID Retorno") || pick(row, "id_retorno");
 
       let id_envio = String(idEnvio || "").trim();
       let id_retorno = String(idRetorno || "").trim();

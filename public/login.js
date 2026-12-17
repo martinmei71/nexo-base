@@ -40,6 +40,7 @@ async function main() {
         btn.disabled = false;
         return;
       }
+      try { sessionStorage.removeItem("nexo_skip_ann_id"); } catch {}
       location.href = retUrl();
     } catch {
       $("msg").textContent = "Erro de conexión co servidor.";

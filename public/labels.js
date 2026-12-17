@@ -143,7 +143,7 @@ function shipmentBlock(sh, co = {}) {
     ["Orixe Enderezo", retOrigAddr],
     ["Orixe Tlf", sh.orixe_telefono],
     ["Expedición", sh.id_envio],
-    ["ID Retorno", sh.id_retorno],
+    ["Expedición de Retorno", sh.id_retorno],
     ["Cod. Recollida", sh.cod_recollida],
     ["Destino Empresa", retDestEmpresa],
     ["Destino Receptor", sh.dest_contacto || sh.user_destino || co.name],
@@ -159,7 +159,7 @@ function shipmentBlock(sh, co = {}) {
   ] : [
     ["Empresa", sh.empresa],
     ["Expedición", sh.id_envio],
-    ["ID Retorno", sh.id_retorno],
+    ["Expedición de Retorno", sh.id_retorno],
     ["Cod. Recollida", sh.cod_recollida],
     ["Destinatario", sh.user_destino],
     ["Destino", sh.destino],

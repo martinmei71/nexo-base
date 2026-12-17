@@ -1,4 +1,4 @@
-import { applyBrandingToDOM, applyThemeMode, applyAccent, hexToRgbString } from "/branding.js";
+import { applyBrandingToDOM, applyThemeMode, applyAccent, hexToRgbString, renderMarkdownSafe } from "/branding.js";
 
 function el(id) {
   return document.getElementById(id);
@@ -132,6 +132,7 @@ export function initSettingsModule(ctx) {
     });
 
     if (effective === "users" && isAdmin) refreshUsers();
+    if (effective === "announcements" && isAdmin) refreshAnnouncement();
   }
 
   document.querySelectorAll(".settings-tab[data-stab]").forEach((btn) => {
@@ -146,6 +147,7 @@ export function initSettingsModule(ctx) {
     initAutomationManager();
     initBackupManager();
     initUsersManager();
+    initAnnouncementManager();
   }
 
   function renderBrandingPreview(branding) {
@@ -774,6 +776,99 @@ export function initSettingsModule(ctx) {
       el("modal-reset-pw").classList.add("hidden");
       el("modal-reset-pw").classList.remove("flex");
     });
+  }
+
+  async function refreshAnnouncement() {
+    try {
+      const res = await api("/api/admin/announcement");
+      const ann = res.announcement || null;
+      const badge = el("ann-status-badge");
+      const infoBox = el("ann-active-info");
+      if (ann) {
+        if (badge) {
+          badge.textContent = "Anuncio activo";
+          badge.style.color = "#10b981";
+        }
+        infoBox?.classList.remove("hidden");
+        if (el("ann-active-title")) el("ann-active-title").textContent = ann.title || "";
+        if (el("ann-active-meta")) {
+          const dt = ann.publishedAt ? new Date(ann.publishedAt).toLocaleString("gl-ES") : "";
+          el("ann-active-meta").textContent = dt ? `(${dt})` : "";
+        }
+        if (el("ann-title") && !el("ann-title").value.trim()) el("ann-title").value = ann.title || "";
+        if (el("ann-body") && !el("ann-body").value.trim()) el("ann-body").value = ann.body || "";
+      } else {
+        if (badge) {
+          badge.textContent = "Sen anuncio activo";
+          badge.style.color = "var(--text-muted)";
+        }
+        infoBox?.classList.add("hidden");
+      }
+    } catch {}
+  }
+
+  function initAnnouncementManager() {
+    const msgEl = el("ann-form-msg");
+
+    el("btn-preview-ann")?.addEventListener("click", () => {
+      const title = el("ann-title")?.value.trim() || "Vista Previa do Anuncio";
+      const body = el("ann-body")?.value.trim() || "_Escribe ou pega o contido en Markdown para previsualizar._";
+      if (ctx.onPreviewAnnouncement) {
+        ctx.onPreviewAnnouncement({ title, body, publishedAt: new Date().toISOString(), publishedBy: user?.full_name || user?.username });
+      } else {
+        const modal = el("modal-announcement");
+        if (!modal) return;
+        if (el("ann-modal-title")) el("ann-modal-title").textContent = title;
+        if (el("ann-modal-meta")) el("ann-modal-meta").textContent = "Vista previa";
+        if (el("ann-modal-body")) el("ann-modal-body").innerHTML = renderMarkdownSafe(body);
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+    });
+
+    el("btn-clear-ann")?.addEventListener("click", async () => {
+      if (!(await confirmDialog("Desactivar anuncio", "Desactivar o pop-up actual para os usuarios que aínda non iniciaron sesión?", { okText: "Desactivar" }))) return;
+      try {
+        await api("/api/admin/announcement", { method: "DELETE" });
+        if (el("ann-title")) el("ann-title").value = "";
+        if (el("ann-body")) el("ann-body").value = "";
+        if (msgEl) msgEl.textContent = "Anuncio desactivado.";
+        await refreshAnnouncement();
+        showToast("Anuncio desactivado");
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    el("ann-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (msgEl) msgEl.textContent = "";
+      const title = el("ann-title")?.value.trim() || "";
+      const body = el("ann-body")?.value.trim() || "";
+      if (!title || !body) {
+        if (msgEl) msgEl.textContent = "Completa o título e o corpo en Markdown.";
+        return;
+      }
+      try { sessionStorage.setItem("nexo_skip_ann_id", "pending"); } catch {}
+      try {
+        const res = await api("/api/admin/announcement", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title, body })
+        });
+        if (res.announcement?.id) {
+          try { sessionStorage.setItem("nexo_skip_ann_id", String(res.announcement.id)); } catch {}
+        }
+        if (msgEl) msgEl.textContent = "Publicado! Amosarase agora aos usuarios activos e no próximo inicio de sesión.";
+        await refreshAnnouncement();
+        showToast("Anuncio publicado e enviado");
+      } catch (err) {
+        try { sessionStorage.removeItem("nexo_skip_ann_id"); } catch {}
+        if (msgEl) msgEl.textContent = err.message;
+      }
+    });
+
+    refreshAnnouncement();
   }
 
   return {

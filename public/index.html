@@ -58,6 +58,11 @@
           <div id="notifList" class="max-h-72 overflow-y-auto divide-y obs-border">
             <div class="p-4 text-center text-xs" style="color: var(--text-muted);">Non hai notificacións recentes</div>
           </div>
+          <div class="px-3.5 py-2 border-t obs-border" style="background: var(--bg-editor);">
+            <button id="btn-view-latest-announcement" type="button" class="w-full obs-btn text-xs py-1.5 justify-center font-medium">
+              Ver últimas novidades
+            </button>
+          </div>
         </div>
       </div>
 
@@ -408,7 +413,7 @@
                     <div id="prop-pickup" class="font-mono text-xs mt-0.5">—</div>
                   </div>
                   <div id="prop-return-wrap" class="hidden">
-                    <div class="text-xs" style="color: var(--text-muted);">ID Retorno</div>
+                    <div class="text-xs" style="color: var(--text-muted);">Expedición de Retorno</div>
                     <div id="prop-return" class="font-mono text-xs mt-0.5">—</div>
                   </div>
                 </div>
@@ -637,6 +642,7 @@
             <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="automation">Automatización</button>
             <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="backup">Copias</button>
             <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="users">Usuarios</button>
+            <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="announcements">Anuncios</button>
             <button type="button" class="settings-tab obs-btn" data-stab="about">Sobre</button>
           </div>
         </div>
@@ -970,6 +976,48 @@
             </div>
           </div>
 
+          <!-- Lapela 7B: Anuncios de Inicio de Sesión (SÓ ADMINS) -->
+          <div id="stab-announcements" class="settings-pane hidden max-w-3xl space-y-5 admin-only">
+            <div class="obs-card border rounded-xl p-5 space-y-4">
+              <div class="border-b obs-border pb-2.5 flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 class="text-sm font-semibold">Pop-up no Próximo Inicio de Sesión (Só Administradores)</h3>
+                  <p class="text-xs mt-0.5" style="color: var(--text-secondary);">Publica un aviso ou resumo de novidades en formato Markdown (<code class="font-mono">.md</code>). Amosarase unha única vez a cada usuario no seu próximo inicio de sesión dende que se publique.</p>
+                </div>
+                <span id="ann-status-badge" class="text-[11px] font-mono px-2.5 py-0.5 rounded-full obs-sidebar border">Sen anuncio activo</span>
+              </div>
+
+              <div id="ann-active-info" class="hidden p-3 rounded-lg border obs-border text-xs flex flex-wrap items-center justify-between gap-2" style="background: var(--bg-editor);">
+                <div>
+                  <span style="color: var(--text-muted);">Publicado actualmente:</span>
+                  <strong id="ann-active-title" class="ml-1"></strong>
+                  <span id="ann-active-meta" class="ml-1 font-mono text-[11px]" style="color: var(--text-muted);"></span>
+                </div>
+                <button id="btn-clear-ann" type="button" class="text-xs text-red-400 hover:underline">Desactivar anuncio</button>
+              </div>
+
+              <form id="ann-form" class="space-y-3.5">
+                <div>
+                  <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Título (co formato principal da páxina)</label>
+                  <input id="ann-title" type="text" maxlength="200" placeholder="Ex: Novidades da actualización 1.2" class="obs-input text-sm font-semibold" required />
+                </div>
+
+                <div>
+                  <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Corpo da mensaxe (Markdown .md)</label>
+                  <textarea id="ann-body" rows="9" placeholder="Pega aquí o texto en formato .md...&#10;&#10;## Cambios principais&#10;- Mellora nas **Recollidas**&#10;- Novo botón de seguimento directo" class="obs-input font-mono text-xs resize-y" required></textarea>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t obs-border">
+                  <span id="ann-form-msg" class="text-xs" style="color: var(--text-secondary);"></span>
+                  <div class="flex flex-wrap gap-2">
+                    <button id="btn-preview-ann" type="button" class="obs-btn text-xs">Vista Previa</button>
+                    <button type="submit" class="obs-btn obs-btn-primary text-xs">Publicar para o próximo inicio de sesión</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+
           <!-- Lapela 8: Sobre -->
           <div id="stab-about" class="settings-pane hidden max-w-2xl space-y-5">
             <div class="obs-card border rounded-xl p-6 space-y-5">
@@ -1057,7 +1105,7 @@
           </div>
 
           <div id="retorno-field-wrapper" class="sm:col-span-2 hidden">
-            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">ID Retorno</label>
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Expedición de Retorno</label>
             <input id="form-id-retorno" type="text" placeholder="Código de expedición do retorno" class="obs-input font-mono" />
           </div>
 
@@ -1263,6 +1311,28 @@
       </div>
       <div class="flex justify-end pt-1">
         <button id="btn-cancel-complete-return" type="button" class="obs-btn text-xs">Pechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3C: Pop-up de Anuncio / Novidades ao Iniciar Sesión -->
+  <div id="modal-announcement" class="fixed inset-0 bg-black/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="obs-sidebar border obs-border rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-6 pt-5 pb-4 border-b obs-border flex items-start justify-between gap-3">
+        <div class="space-y-1 min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="text-[10px] font-mono font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full" style="background: var(--accent-soft); color: var(--accent);">Novidades</span>
+            <span id="ann-modal-meta" class="text-[11px] font-mono" style="color: var(--text-muted);"></span>
+          </div>
+          <h2 id="ann-modal-title" class="text-2xl font-bold tracking-tight" style="color: var(--text-primary);">Aviso</h2>
+        </div>
+        <button id="btn-close-ann-modal" type="button" class="p-1.5 rounded-md hover:opacity-75 shrink-0">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="ann-modal-body" class="px-6 py-5 overflow-y-auto space-y-2" style="color: var(--text-secondary);"></div>
+      <div class="px-6 py-3.5 border-t obs-border flex justify-end gap-2" style="background: var(--bg-editor);">
+        <button id="btn-ack-ann-modal" type="button" class="obs-btn obs-btn-primary text-xs px-5">Entendido</button>
       </div>
     </div>
   </div>

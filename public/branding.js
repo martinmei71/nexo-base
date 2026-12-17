@@ -1,0 +1,115 @@
+const BRANDING_CACHE_KEY = "nexo_branding_cache_v1";
+const THEME_STORAGE_KEY = "nexo_theme_v1";
+const ACCENT_STORAGE_KEY = "nexo_accent_v1";
+const ACCENT_RGB_STORAGE_KEY = "nexo_accent_rgb_v1";
+
+export const DEFAULT_BRANDING = {
+  siteName: "Nexo",
+  logoUrl: null,
+  faviconUrl: null
+};
+
+export function buildDefaultFaviconHref(siteName = "Nexo") {
+  const letter = String(siteName || "N").trim().charAt(0).toUpperCase() || "N";
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='#8b6cef'/><text x='50' y='54' dominant-baseline='central' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='60' fill='white'>${letter}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+
+export function getCachedBranding() {
+  try {
+    const raw = localStorage.getItem(BRANDING_CACHE_KEY);
+    if (raw) return { ...DEFAULT_BRANDING, ...JSON.parse(raw) };
+  } catch {}
+  return { ...DEFAULT_BRANDING };
+}
+
+export function applyBrandingToDOM(branding, pageSuffix = "") {
+  const b = { ...DEFAULT_BRANDING, ...(branding || {}) };
+  try {
+    localStorage.setItem(BRANDING_CACHE_KEY, JSON.stringify(b));
+  } catch {}
+
+  const titleSuffix = pageSuffix || document.body?.dataset?.titleSuffix || "";
+  document.title = titleSuffix ? `${b.siteName} — ${titleSuffix}` : b.siteName;
+
+  document.querySelectorAll("[data-brand-name]").forEach((el) => {
+    el.textContent = b.siteName;
+  });
+
+  document.querySelectorAll("[data-brand-logo-slot]").forEach((slot) => {
+    const letter = String(b.siteName || "N").trim().charAt(0).toUpperCase() || "N";
+    if (b.logoUrl) {
+      slot.innerHTML = `<img src="${b.logoUrl}" alt="${b.siteName}" class="brand-logo-img" />`;
+      slot.classList.remove("w-6", "h-6", "rounded-md", "font-mono", "font-bold", "text-xs", "text-white");
+      slot.style.background = "transparent";
+    } else {
+      slot.textContent = letter;
+      slot.style.background = "var(--accent)";
+      slot.classList.add("w-6", "h-6", "rounded-md", "flex", "items-center", "justify-content-center", "font-mono", "font-bold", "text-xs", "text-white");
+    }
+  });
+
+  let link = document.querySelector("link[rel*='icon']");
+  if (!link) {
+    link = document.createElement("link");
+    link.rel = "icon";
+    document.head.appendChild(link);
+  }
+  link.href = b.faviconUrl || buildDefaultFaviconHref(b.siteName);
+  return b;
+}
+
+export async function loadAndApplyBranding(pageSuffix = "") {
+  const cached = applyBrandingToDOM(getCachedBranding(), pageSuffix);
+  try {
+    const res = await fetch("/api/branding", { headers: { Accept: "application/json" } });
+    if (res.ok) {
+      const fresh = await res.json();
+      return applyBrandingToDOM(fresh, pageSuffix);
+    }
+  } catch {}
+  return cached;
+}
+
+export function applyThemeMode(mode) {
+  const theme = mode || localStorage.getItem(THEME_STORAGE_KEY) || localStorage.getItem("holotracking_theme") || "dark";
+  localStorage.setItem(THEME_STORAGE_KEY, theme);
+  localStorage.setItem("holotracking_theme", theme);
+
+  const html = document.documentElement;
+  let actual = theme;
+  if (theme === "system" || theme === "auto") {
+    actual = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  html.classList.toggle("dark", actual === "dark");
+  html.setAttribute("data-theme", actual);
+  return actual;
+}
+
+export function hexToRgbString(hex) {
+  const clean = String(hex || "").replace("#", "");
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    if (!Number.isNaN(r)) return `${r}, ${g}, ${b}`;
+  } else if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (!Number.isNaN(r)) return `${r}, ${g}, ${b}`;
+  }
+  return "139, 108, 239";
+}
+
+export function applyAccent(color, rgb) {
+  const c = color || localStorage.getItem(ACCENT_STORAGE_KEY) || "#8b6cef";
+  const r = rgb || localStorage.getItem(ACCENT_RGB_STORAGE_KEY) || hexToRgbString(c);
+  localStorage.setItem(ACCENT_STORAGE_KEY, c);
+  localStorage.setItem(ACCENT_RGB_STORAGE_KEY, r);
+  const root = document.documentElement;
+  root.style.setProperty("--accent", c);
+  root.style.setProperty("--accent-hover", c);
+  root.style.setProperty("--accent-soft", `rgba(${r}, 0.14)`);
+  root.style.setProperty("--accent-rgb", r);
+}

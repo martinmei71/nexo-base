@@ -1,0 +1,398 @@
+:root {
+  --bg-ribbon: #161618;
+  --bg-sidebar: #1e1e20;
+  --bg-editor: #1a1a1c;
+  --bg-elevated: #252528;
+  --bg-hover: #2d2d31;
+  --border-subtle: #2e2e32;
+  --border-strong: #3d3d43;
+  --text-primary: #dcddde;
+  --text-secondary: #999a9e;
+  --text-muted: #6c6d72;
+  --accent: #8b6cef;
+  --accent-hover: #9d82f5;
+  --accent-soft: rgba(139, 108, 239, 0.14);
+  --accent-rgb: 139, 108, 239;
+}
+
+html:not(.dark) {
+  --bg-ribbon: #ececef;
+  --bg-sidebar: #f4f4f6;
+  --bg-editor: #ffffff;
+  --bg-elevated: #f8f8fa;
+  --bg-hover: #e8e8ed;
+  --border-subtle: #e0e0e5;
+  --border-strong: #cfcfe0;
+  --text-primary: #1c1c1f;
+  --text-secondary: #585860;
+  --text-muted: #8a8a94;
+  --accent: #6d4aff;
+  --accent-hover: #5a38e6;
+  --accent-soft: rgba(109, 74, 255, 0.1);
+  --accent-rgb: 109, 74, 255;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-editor);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+}
+
+.font-mono {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.obs-ribbon {
+  background-color: var(--bg-ribbon);
+  border-color: var(--border-subtle);
+}
+
+.obs-sidebar {
+  background-color: var(--bg-sidebar);
+  border-color: var(--border-subtle);
+}
+
+.obs-editor {
+  background-color: var(--bg-editor);
+  border-color: var(--border-subtle);
+}
+
+.obs-card {
+  background-color: var(--bg-elevated);
+  border-color: var(--border-subtle);
+}
+
+.obs-border {
+  border-color: var(--border-subtle);
+}
+
+.obs-input {
+  background-color: var(--bg-editor);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  width: 100%;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.obs-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.obs-input option {
+  background-color: var(--bg-sidebar);
+  color: var(--text-primary);
+}
+
+.obs-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.obs-btn:hover:not(:disabled) {
+  background-color: var(--bg-hover);
+}
+
+.obs-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.obs-btn-primary {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.obs-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.obs-btn-success {
+  background-color: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #10b981;
+}
+
+.obs-btn-success:hover:not(:disabled) {
+  background-color: rgba(16, 185, 129, 0.24);
+}
+
+.obs-btn-danger {
+  background-color: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #ef4444;
+}
+
+.obs-btn-danger:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.22);
+}
+
+.ribbon-btn {
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  transition: all 0.15s;
+  position: relative;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+}
+
+.ribbon-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.ribbon-btn.active {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.shipment-item {
+  border: 1px solid transparent;
+  border-radius: 0.55rem;
+  padding: 0.65rem 0.75rem;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.shipment-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.shipment-item.active {
+  background-color: var(--accent-soft);
+  border-color: rgba(var(--accent-rgb), 0.45);
+}
+
+/* Scrollbar sutil estilo Obsidian */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 9999px; }
+
+/* Tracking 4-Step Timeline */
+.tracking-timeline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+
+.tracking-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 64px;
+  text-align: center;
+}
+
+.tracking-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--border-strong);
+  background: var(--bg-editor);
+  color: var(--text-muted);
+  transition: all 0.2s ease;
+}
+
+.tracking-step.completed .tracking-icon {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.tracking-step.active .tracking-icon {
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.tracking-step.error .tracking-icon {
+  background: #ef4444;
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+.tracking-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.tracking-step.completed .tracking-label,
+.tracking-step.active .tracking-label {
+  color: var(--text-primary);
+}
+
+.tracking-step.error .tracking-label {
+  color: #ef4444;
+}
+
+.tracking-connector {
+  flex: 1;
+  height: 2px;
+  background: var(--border-strong);
+  margin-bottom: 18px;
+  transition: background 0.2s ease;
+}
+
+.tracking-connector.completed {
+  background: var(--accent);
+}
+
+/* Autocomplete Dropdown */
+.obs-autocomplete-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  z-index: 60;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+}
+
+.obs-autocomplete-item {
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.obs-autocomplete-item:last-child {
+  border-bottom: none;
+}
+
+.obs-autocomplete-item:hover {
+  background: var(--bg-hover);
+}
+
+/* Drag-and-drop list items */
+.settings-opt-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.65rem;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-editor);
+}
+
+.settings-opt-item:last-child {
+  border-bottom: none;
+}
+
+.settings-opt-item.drag-over {
+  border-top: 2px solid var(--accent);
+}
+
+/* Branding Logo & Header */
+.brand-logo-img {
+  height: 24px;
+  max-width: 140px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+/* Dispatch Tags (Etiquetas) */
+.dispatch-tag {
+  background: #ffffff;
+  color: #0f172a;
+  border: 2px solid #0f172a;
+  border-radius: 10px;
+  overflow: hidden;
+  font-family: 'Inter', sans-serif;
+  position: relative;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+.dispatch-perforation {
+  border-top: 2px dashed #64748b;
+  position: relative;
+}
+
+.dispatch-perforation::before,
+.dispatch-perforation::after {
+  content: '';
+  position: absolute;
+  top: -8px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #e2e8f0;
+  border: 2px solid #0f172a;
+}
+
+.dispatch-perforation::before { left: -9px; }
+.dispatch-perforation::after { right: -9px; }
+
+.hidden {
+  display: none !important;
+}
+
+/* Leaflet Map fixes against Tailwind Preflight & Obsidian theme */
+.leaflet-container {
+  width: 100%;
+  height: 100%;
+  background: var(--bg-editor);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+.leaflet-container img,
+.leaflet-tile,
+.leaflet-marker-icon,
+.leaflet-marker-shadow {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--bg-sidebar) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-strong);
+}
+
+.leaflet-popup-content {
+  color: var(--text-primary) !important;
+}
+
+.leaflet-popup-close-button {
+  color: var(--text-secondary) !important;
+}
+

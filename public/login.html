@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="gl" class="dark">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nexo — Iniciar sesión</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/obsidian.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%238b6cef'/%3E%3Ctext x='50' y='54' dominant-baseline='central' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='60' fill='white'%3EN%3C/text%3E%3C/svg%3E" />
+</head>
+
+<body class="min-h-screen flex items-center justify-center p-4 obs-editor" data-title-suffix="Iniciar sesión">
+  <div class="w-full max-w-sm obs-sidebar border obs-border rounded-2xl p-7 shadow-2xl space-y-6">
+    <div class="flex flex-col items-center text-center space-y-2">
+      <div class="flex items-center gap-2.5">
+        <div data-brand-logo-slot class="w-8 h-8 rounded-lg flex items-center justify-center font-mono font-bold text-sm text-white" style="background: var(--accent);">N</div>
+        <span data-brand-name class="text-xl font-bold tracking-tight">Nexo</span>
+      </div>
+      <p class="text-xs" style="color: var(--text-secondary);">Inicia sesión para acceder ao espazo de xestión de envíos.</p>
+    </div>
+
+    <form id="loginForm" class="space-y-4">
+      <div>
+        <label for="username" class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Usuario</label>
+        <input type="text" id="username" class="obs-input" autocomplete="username" placeholder="Nome de usuario" required />
+      </div>
+
+      <div>
+        <label for="password" class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Contrasinal</label>
+        <input type="password" id="password" class="obs-input" autocomplete="current-password" placeholder="••••••••" required />
+      </div>
+
+      <div id="msg" class="text-xs font-medium text-red-400 min-h-[1rem]"></div>
+
+      <button id="btnLogin" type="submit" class="obs-btn obs-btn-primary w-full py-2.5 font-semibold">
+        Entrar
+      </button>
+    </form>
+
+    <div id="setupHint" class="hidden text-xs text-center pt-2 border-t obs-border" style="color: var(--text-secondary);">
+      A aplicación aínda non ten usuarios. Vai a <a href="/setup.html" class="font-semibold underline" style="color: var(--accent);">Configuración inicial</a>.
+    </div>
+  </div>
+
+  <script type="module" src="/login.js"></script>
+</body>
+
+</html>

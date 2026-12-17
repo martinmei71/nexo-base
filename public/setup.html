@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="gl" class="dark">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nexo — Configuración inicial</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/obsidian.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%238b6cef'/%3E%3Ctext x='50' y='54' dominant-baseline='central' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='60' fill='white'%3EN%3C/text%3E%3C/svg%3E" />
+</head>
+
+<body class="min-h-screen flex items-center justify-center p-4 obs-editor" data-title-suffix="Configuración inicial">
+  <div class="w-full max-w-md obs-sidebar border obs-border rounded-2xl p-7 shadow-2xl space-y-5">
+    <div class="flex items-center gap-3">
+      <div data-brand-logo-slot class="w-8 h-8 rounded-lg flex items-center justify-center font-mono font-bold text-sm text-white" style="background: var(--accent);">N</div>
+      <div>
+        <h1 class="text-lg font-bold tracking-tight"><span data-brand-name>Nexo</span> · Configuración inicial</h1>
+        <p class="text-xs" style="color: var(--text-secondary);">Crearase a conta administradora inicial.</p>
+      </div>
+    </div>
+
+    <div class="obs-card border obs-border rounded-xl p-4 space-y-1.5 text-sm">
+      <div><span style="color: var(--text-secondary);">Usuario:</span> <code class="font-mono font-semibold">admin</code></div>
+      <div><span style="color: var(--text-secondary);">Contrasinal inicial:</span> <code class="font-mono font-semibold">admin</code></div>
+    </div>
+
+    <p class="text-xs" style="color: var(--text-secondary);">Poderás cambiar o contrasinal desde Axustes nada máis entrar.</p>
+
+    <div class="flex items-center justify-between gap-3 pt-1">
+      <span id="msg" class="text-xs text-red-400 font-medium"></span>
+      <button id="btnCreate" class="obs-btn obs-btn-primary py-2 px-4">
+        Crear conta admin
+      </button>
+    </div>
+  </div>
+
+  <script type="module" src="/setup.js"></script>
+</body>
+
+</html>

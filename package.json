@@ -1,0 +1,25 @@
+{
+  "name": "seguimento-envios",
+  "version": "1.0.0",
+  "description": "Portal local para rexistrar e facer seguimento de envíos (Fedora, Node+Express+SQLite)",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "init-db": "node db/init.js",
+    "build:vendor": "node build/vendor-build.js"
+  },
+  "dependencies": {
+    "@material/web": "^2.3.0",
+    "better-sqlite3": "^11.6.0",
+    "express": "^4.21.2",
+    "multer": "^2.0.2",
+    "node-html-parser": "^7.1.0",
+    "pdfkit": "^0.15.2",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0"
+  }
+}

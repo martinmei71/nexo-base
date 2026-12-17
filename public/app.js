@@ -466,8 +466,8 @@ function renderShipmentList() {
               <span class="text-[10px] font-mono px-1.5 py-0.2 rounded obs-card border">${escapeHtml(s.curier)}</span>
             </div>
           </div>
-          <div class="font-semibold text-xs mt-1 truncate">${escapeHtml(listCompany)}</div>
-          <div class="text-[11px] truncate" style="color: var(--text-secondary);">${escapeHtml(listRecipient)} ${listCity ? "· " + escapeHtml(listCity) : ""}</div>
+          <div class="font-semibold text-xs mt-1 truncate">${escapeHtml(listRecipient)}</div>
+          <div class="text-[11px] truncate" style="color: var(--text-secondary);">${escapeHtml(listCompany)} ${listCity ? "· " + escapeHtml(listCity) : ""}</div>
           <div class="flex items-center justify-between mt-1.5 text-[10px]" style="color: var(--text-muted);">
             <span class="flex items-center gap-1">
               <span class="w-1.5 h-1.5 rounded-full inline-block" style="background: ${dotColor};"></span>

@@ -1,5 +1,5 @@
 import { requireAuthOrRedirect } from "/auth.js";
-import { loadAndApplyBranding, applyBrandingToDOM, applyThemeMode, applyAccent, renderMarkdownSafe } from "/branding.js";
+import { loadAndApplyBranding, applyBrandingToDOM, applyThemeMode, applyAccent, renderMarkdownSafe, buildShipmentEmailSummary } from "/branding.js";
 import { initSettingsModule } from "/settings-view.js";
 
 function el(id) {
@@ -1787,6 +1787,10 @@ async function dispatchShipmentEmail(sh) {
   const retDestTel = sh.dest_telefono || co.phone || sh.telefono || "";
   const retDestAddr = [retDestDir, retDestCity].filter(Boolean).join(", ") || coAddr || destAddr;
 
+  const origMail = isRet ? (sh.orixe_mail || "") : (co.email || "");
+  const destMail = isRet ? (sh.dest_mail || co.email || sh.mail || "") : (sh.mail || "");
+  const retDestMail = sh.dest_mail || co.email || "";
+
   const map = {
     empresa: isRet ? retDestEmpresa : (sh.empresa || ""),
     expedicion: sh.id_envio || "",
@@ -1794,6 +1798,9 @@ async function dispatchShipmentEmail(sh) {
     bultos: String(sh.unidades ?? 1),
     telefono: isRet ? retDestTel : (sh.telefono || ""),
     mail: isRet ? (sh.orixe_mail || sh.mail || "") : (sh.mail || ""),
+    orixe_mail: origMail,
+    destino_mail: destMail,
+    retorno_destino_mail: retDestMail,
     direccion: isRet ? retDestDir : (sh.direccion || ""),
     usuario: isRet ? retDestContacto : (sh.user_destino || ""),
     curier: sh.curier || "",
@@ -1821,29 +1828,7 @@ async function dispatchShipmentEmail(sh) {
     .replace(/\{\{([a-z0-9_]+)\}\}/gi, (m, k) => map[k.toLowerCase()] ?? m)
     .replace(/\{([a-z0-9_]+)\}/gi, (m, k) => map[k.toLowerCase()] ?? m);
 
-  const summary = isRet ? [
-    ["Orixe Empresa", retOrigEmpresa],
-    ["Orixe Contacto", sh.orixe_contacto],
-    ["Orixe Enderezo", retOrigAddr],
-    ["Orixe Tlf", sh.orixe_telefono],
-    ["Expedición", sh.id_envio],
-    ["Destino Empresa", retDestEmpresa],
-    ["Destino Receptor", retDestContacto],
-    ["Destino Enderezo", retDestAddr],
-    ["Destino Tlf", retDestTel],
-    ["Tipo", displayTipo(sh.tipo)], ["Curier", sh.curier], ["Bultos", sh.unidades],
-    ["Observacións", sh.descricion]
-  ].filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join("\n") : [
-    ["Empresa", sh.empresa],
-    ["Expedición", sh.id_envio],
-    ["Destinatario", sh.user_destino],
-    ["Destino", sh.destino],
-    ["Dirección", sh.direccion],
-    ["Tlf", sh.telefono],
-    ...(isWithRet ? [["Destino Retorno", `${retDestEmpresa} — ${retDestAddr}`]] : []),
-    ["Tipo", displayTipo(sh.tipo)], ["Curier", sh.curier], ["Bultos", sh.unidades],
-    ["Observacións", sh.descricion]
-  ].filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join("\n");
+  const summary = buildShipmentEmailSummary(sh, co);
 
   body = body ? `${body}\n\n${summary}` : summary;
   const toCandidate = isRet ? (sh.orixe_mail || sh.mail) : sh.mail;

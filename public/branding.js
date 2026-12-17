@@ -240,3 +240,93 @@ export function renderMarkdownSafe(md) {
   }
   return out.join("");
 }
+
+/**
+ * Xera o resumo visual ordenado con emojis e apartados ORIXE / DESTINO para o corpo dos correos.
+ */
+export function buildShipmentEmailSummary(sh, co = {}) {
+  const low = String(sh.tipo || "").toLowerCase();
+  const hasRetWord = low.includes("recollida") || low.includes("retorno") || low.includes("volta");
+  const hasSendWord = low.includes("envío") || low.includes("envio");
+  const isRecollida = hasRetWord && !hasSendWord;
+  const isWithRet = hasRetWord && hasSendWord;
+  const tipoLabel = isWithRet ? "Envío con Retorno" : (isRecollida ? "Recollida" : (sh.tipo || "Envío"));
+
+  const coAddr = [co.address, co.city].filter(Boolean).join(", ");
+  const destAddr = [sh.direccion, sh.destino].filter(Boolean).join(", ");
+  const retOrigEmpresa = sh.orixe_empresa || (sh.orixe ? sh.orixe.split(" · ")[0] : "") || sh.empresa || "";
+  const retOrigAddr = [sh.orixe_direccion, sh.orixe_destino].filter(Boolean).join(", ") || sh.orixe || destAddr || "";
+  const retDestEmpresa = sh.dest_empresa || co.name || sh.empresa || "";
+  const retDestContacto = sh.dest_contacto || sh.user_destino || co.name || "Recepción Devolucións";
+  const retDestDir = sh.dest_direccion || co.address || sh.direccion || "";
+  const retDestCity = sh.dest_destino || co.city || sh.destino || "";
+  const retDestTel = sh.dest_telefono || co.phone || sh.telefono || "";
+  const retDestAddr = [retDestDir, retDestCity].filter(Boolean).join(", ") || coAddr || destAddr;
+  const origMail = isRecollida ? (sh.orixe_mail || "") : (co.email || "");
+  const destMail = isRecollida ? (sh.dest_mail || co.email || sh.mail || "") : (sh.mail || "");
+  const retDestMail = sh.dest_mail || co.email || "";
+
+  const section = (title, rows) => {
+    const lines = rows
+      .filter((x) => x[1] !== undefined && x[1] !== null && String(x[1]).trim() !== "")
+      .map(([k, v]) => `• ${k}: ${v}`);
+    return lines.length ? `${title}\n${lines.join("\n")}` : "";
+  };
+
+  const parts = [];
+  parts.push(section("📦 DATOS DO DESPACHO", [
+    ["Expedición", sh.id_envio],
+    ["Expedición de Retorno", sh.id_retorno],
+    ["Cód. Recollida", sh.cod_recollida],
+    ["Modalidade", tipoLabel],
+    ["Transportista", sh.curier],
+    ["Bultos", sh.unidades]
+  ]));
+
+  if (isRecollida) {
+    parts.push(section("📍 ORIXE (RECOLLIDA)", [
+      ["Empresa", retOrigEmpresa],
+      ["Contacto", sh.orixe_contacto],
+      ["Enderezo", retOrigAddr],
+      ["Teléfono", sh.orixe_telefono],
+      ["Email", origMail]
+    ]));
+    parts.push(section("🎯 DESTINO", [
+      ["Empresa", retDestEmpresa],
+      ["Receptor", retDestContacto],
+      ["Enderezo", retDestAddr],
+      ["Teléfono", retDestTel],
+      ["Email", destMail]
+    ]));
+  } else {
+    parts.push(section("📍 ORIXE", [
+      ["Empresa / Punto", sh.orixe || co.name || coAddr],
+      ["Enderezo", (coAddr && sh.orixe && co.address && !sh.orixe.includes(co.address)) ? coAddr : (!sh.orixe ? coAddr : "")],
+      ["Teléfono", co.phone],
+      ["Email", origMail]
+    ]));
+    parts.push(section("🎯 DESTINO", [
+      ["Empresa", sh.empresa],
+      ["Destinatario", sh.user_destino],
+      ["Enderezo", sh.direccion],
+      ["Localidade", sh.destino],
+      ["Teléfono", sh.telefono],
+      ["Email", destMail]
+    ]));
+    if (isWithRet) {
+      parts.push(section("🔁 DESTINO DO RETORNO", [
+        ["Empresa", retDestEmpresa],
+        ["Receptor", retDestContacto],
+        ["Enderezo", retDestAddr],
+        ["Teléfono", retDestTel],
+        ["Email", retDestMail]
+      ]));
+    }
+  }
+
+  if (sh.descricion && String(sh.descricion).trim()) {
+    parts.push(`📝 OBSERVACIÓNS\n${String(sh.descricion).trim()}`);
+  }
+
+  return parts.filter(Boolean).join("\n\n");
+}

@@ -1,5 +1,5 @@
 import { requireAuthOrRedirect } from "/auth.js";
-import { loadAndApplyBranding } from "/branding.js";
+import { loadAndApplyBranding, buildShipmentEmailSummary } from "/branding.js";
 
 function el(id) {
   return document.getElementById(id);
@@ -90,6 +90,10 @@ function applyTemplate(tpl, sh, co) {
   const retDestTel = sh.dest_telefono || co.phone || sh.telefono || "";
   const retDestAddr = [retDestDir, retDestCity].filter(Boolean).join(", ") || coAddr || destAddr;
 
+  const origMail = isRet ? (sh.orixe_mail || "") : (co.email || "");
+  const destMail = isRet ? (sh.dest_mail || co.email || sh.mail || "") : (sh.mail || "");
+  const retDestMail = sh.dest_mail || co.email || "";
+
   const map = {
     empresa: isRet ? retDestEmpresa : (sh.empresa || ""),
     expedicion: sh.id_envio || "",
@@ -97,6 +101,9 @@ function applyTemplate(tpl, sh, co) {
     bultos: String(sh.unidades ?? 1),
     telefono: isRet ? retDestTel : (sh.telefono || ""),
     mail: isRet ? (sh.orixe_mail || sh.mail || "") : (sh.mail || ""),
+    orixe_mail: origMail,
+    destino_mail: destMail,
+    retorno_destino_mail: retDestMail,
     direccion: isRet ? retDestDir : (sh.direccion || ""),
     usuario: isRet ? retDestContacto : (sh.user_destino || ""),
     curier: sh.curier || "",
@@ -126,54 +133,7 @@ function applyTemplate(tpl, sh, co) {
 }
 
 function shipmentBlock(sh, co = {}) {
-  const tipoKey = normalizeTipo(sh.tipo);
-  const isRet = tipoKey === "recollida";
-  const isWithRet = tipoKey === "envio_con_recollida";
-  const destAddr = [sh.direccion, sh.destino].filter(Boolean).join(", ");
-  const retOrigAddr = [sh.orixe_direccion, sh.orixe_destino].filter(Boolean).join(", ") || sh.orixe || destAddr;
-  const retDestEmpresa = sh.dest_empresa || co.name || sh.empresa;
-  const retDestDir = sh.dest_direccion || co.address || sh.direccion;
-  const retDestCity = sh.dest_destino || co.city || sh.destino;
-  const retDestTel = sh.dest_telefono || co.phone || sh.telefono;
-  const retDestAddr = [retDestDir, retDestCity].filter(Boolean).join(", ");
-
-  const f = isRet ? [
-    ["Orixe Empresa", sh.orixe_empresa || sh.empresa],
-    ["Orixe Contacto", sh.orixe_contacto],
-    ["Orixe Enderezo", retOrigAddr],
-    ["Orixe Tlf", sh.orixe_telefono],
-    ["Expedición", sh.id_envio],
-    ["Expedición de Retorno", sh.id_retorno],
-    ["Cod. Recollida", sh.cod_recollida],
-    ["Destino Empresa", retDestEmpresa],
-    ["Destino Receptor", sh.dest_contacto || sh.user_destino || co.name],
-    ["Destino", retDestCity],
-    ["Destino Dirección", retDestDir],
-    ["Destino Tlf", retDestTel],
-    ["Mail", sh.orixe_mail || sh.mail],
-    ["Tipo", displayTipo(sh.tipo)],
-    ["Curier", sh.curier],
-    ["Data", isoToDMY(sh.data_solicitude)],
-    ["Bultos", sh.unidades],
-    ["Observacións", sh.descricion]
-  ] : [
-    ["Empresa", sh.empresa],
-    ["Expedición", sh.id_envio],
-    ["Expedición de Retorno", sh.id_retorno],
-    ["Cod. Recollida", sh.cod_recollida],
-    ["Destinatario", sh.user_destino],
-    ["Destino", sh.destino],
-    ["Dirección", sh.direccion],
-    ["Tlf", sh.telefono],
-    ["Mail", sh.mail],
-    ...(isWithRet ? [["Destino Retorno", `${retDestEmpresa || ""} — ${retDestAddr || ""}`]] : []),
-    ["Tipo", displayTipo(sh.tipo)],
-    ["Curier", sh.curier],
-    ["Data", isoToDMY(sh.data_solicitude)],
-    ["Bultos", sh.unidades],
-    ["Observacións", sh.descricion]
-  ];
-  return f.filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join("\n");
+  return buildShipmentEmailSummary(sh, co);
 }
 
 function buildTagHTML(sh, current, total, co, branding) {

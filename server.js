@@ -1349,10 +1349,14 @@ function validateShipment(body, isUpdate = false) {
 }
 
 app.post("/api/shipments", (req, res) => {
-  const missing = validateShipment(req.body, false);
+  const b = req.body || {};
+  if (!b.solicitante || !String(b.solicitante).trim()) {
+    b.solicitante = (req.user?.full_name && req.user.full_name.trim())
+      ? req.user.full_name.trim()
+      : (req.user?.username || "Sistema");
+  }
+  const missing = validateShipment(b, false);
   if (missing.length) return res.status(400).json({ error: "Faltan campos clave", missing });
-
-  const b = req.body;
   const dataSolic = new Date().toISOString().slice(0, 10);
   const entrega = (b.data_estimada_entrega ?? "").toString().trim();
   const entregaFinal = entrega ? entrega : defaultEntregaISO(new Date());

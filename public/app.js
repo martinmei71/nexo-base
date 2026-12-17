@@ -304,7 +304,6 @@ function populateSelects() {
   setSelectOptions(el("selCurier"), optionsCache.curier);
   setSelectOptions(el("selEmpresa"), optionsCache.empresa);
   setSelectOptions(el("selEstado"), optionsCache.estado);
-  setSelectOptions(el("selSolicitante"), optionsCache.solicitante);
   setSelectOptions(el("detail-status-select"), optionsCache.estado);
 }
 
@@ -731,17 +730,10 @@ function openShipmentModal(mode = "new", data = null) {
   const co = companySettings.company || {};
   el("form-origin").value = co.name ? `${co.name}${co.city ? " - " + co.city : ""}` : "";
 
-  const userName = currentUser?.full_name || currentUser?.username || "";
-  if (userName) {
-    const selSol = el("selSolicitante");
-    if (!Array.from(selSol.options).some((o) => o.value === userName)) {
-      const opt = document.createElement("option");
-      opt.value = userName;
-      opt.textContent = userName;
-      selSol.appendChild(opt);
-    }
-    selSol.value = userName;
-  }
+  const userName = (currentUser?.full_name && currentUser.full_name.trim())
+    ? currentUser.full_name.trim()
+    : (currentUser?.username || "Sistema");
+  if (el("form-solicitante")) el("form-solicitante").value = userName;
 
   if (mode === "edit" && data) {
     el("modal-shipment-title").textContent = `Editar Envío #${data.id}`;
@@ -756,7 +748,7 @@ function openShipmentModal(mode = "new", data = null) {
     el("form-packages").value = data.unidades || 1;
     el("chkHasBatteries").checked = Boolean(data.has_batteries);
     ensureSelectVal(el("selEmpresa"), data.empresa);
-    ensureSelectVal(el("selSolicitante"), data.solicitante);
+    if (el("form-solicitante")) el("form-solicitante").value = data.solicitante || userName;
     el("form-recipient").value = data.user_destino || "";
     el("form-origin").value = data.orixe || "";
     el("form-phone").value = data.telefono || "";
@@ -1901,7 +1893,7 @@ function wireEvents() {
       has_batteries,
       battery_bultos,
       empresa: el("selEmpresa").value,
-      solicitante: el("selSolicitante").value,
+      solicitante: el("form-solicitante")?.value.trim() || ((currentUser?.full_name && currentUser.full_name.trim()) ? currentUser.full_name.trim() : (currentUser?.username || "Sistema")),
       user_destino: el("form-recipient").value.trim(),
       orixe: el("form-origin").value.trim(),
       telefono: el("form-phone").value.trim(),

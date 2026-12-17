@@ -139,7 +139,7 @@ let selectedIds = new Set();
 let shipmentPage = 1;
 const SHIPMENTS_PER_PAGE = 50;
 
-let activityPanelOpen = false;
+let activityPanelOpen = typeof window !== "undefined" ? window.innerWidth >= 768 : true;
 let currentActivityTab = "comments";
 
 let contactsPage = 1;
@@ -624,6 +624,7 @@ function renderShipmentDetail() {
   el("btn-delete-shipment")?.classList.toggle("hidden", currentUser?.role !== "admin");
   el("act-sync-nacex")?.classList.toggle("hidden", String(s.curier || "").toUpperCase() !== "NACEX" || Boolean(s.is_archived));
 
+  el("activity-sidepanel")?.classList.toggle("hidden", !activityPanelOpen);
   el("activity-count-badge").textContent = s.comment_count || 0;
   loadLiveTracking(s.id);
   loadActivity(s.id);

@@ -599,6 +599,15 @@ function handleUserPreferences(req, res) {
   res.json({ ok: true });
 }
 
+app.patch("/api/users/me/profile", (req, res) => {
+  const user = getAuthUser(req);
+  if (!user) return res.status(401).json({ error: "unauthorized" });
+  const fullName = String(req.body?.full_name ?? "").trim();
+  if (fullName.length > 100) return res.status(400).json({ error: "Nome demasiado longo" });
+  db.prepare("UPDATE users SET full_name = ? WHERE id = ?").run(fullName || null, user.id);
+  res.json({ ok: true, full_name: fullName || null });
+});
+
 /* Protect all other /api routes */
 app.get("/api/branding", (req, res) => {
   res.json(getBranding());
@@ -610,8 +619,7 @@ app.use("/api", (req, res, next) => {
     "/auth/logout",
     "/auth/me",
     "/auth/setup",
-    "/auth/needs-setup",
-    "/branding"
+    "/auth/needs-setup"
   ];
   if (open.includes(req.path)) return next();
   return requireAuth(req, res, next);
@@ -671,15 +679,30 @@ async function getShipmentTracking(sh) {
 
 function saveTrackingStatus(sh, tracking) {
   if (!tracking?.statusText || sh.is_archived) return;
-  if (String(sh.estado || "") === tracking.statusText) return;
+  const prev = String(sh.estado || "").trim();
+  const next = String(tracking.statusText).trim();
+  if (prev === next) return;
+
   db.prepare("UPDATE shipments SET estado = ?, updated_at = ? WHERE id = ? AND is_archived = 0")
-    .run(tracking.statusText, nowISO(), sh.id);
+    .run(next, nowISO(), sh.id);
+
+  addShipmentHistory(sh.id, `Seguimento automático (${sh.curier}): ${next}`, sh.curier || "Sistema");
+
+  if (next.toLowerCase() === "entregado" && prev.toLowerCase() !== "entregado") {
+    broadcast("shipment_delivered", {
+      id: sh.id,
+      id_envio: sh.id_envio || `#${sh.id}`,
+      empresa: sh.empresa || "",
+      user_destino: sh.user_destino || "",
+      curier: sh.curier || ""
+    }, null);
+  }
 }
 
 app.get("/api/shipments/:id/tracking", async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const sh = db.prepare("SELECT id, id_envio, curier, estado, is_archived FROM shipments WHERE id = ?").get(id);
+    const sh = db.prepare("SELECT id, id_envio, curier, estado, is_archived, empresa, user_destino FROM shipments WHERE id = ?").get(id);
     if (!sh) return res.status(404).json({ error: "not_found" });
     const tracking = sh.is_archived ? mapEstadoToStep(sh.estado) : await getShipmentTracking(sh);
     saveTrackingStatus(sh, tracking);
@@ -702,7 +725,7 @@ setInterval(async () => {
   if (parts.hour < "09" || (parts.hour === "09" && parts.minute < "30") || dailyTrackingRefreshDay === today || dailyTrackingRefreshRunning) return;
   dailyTrackingRefreshRunning = true;
   try {
-    const active = db.prepare("SELECT id, id_envio, curier, estado, is_archived FROM shipments WHERE is_archived = 0 AND estado != 'Entregado'").all();
+    const active = db.prepare("SELECT id, id_envio, curier, estado, is_archived, empresa, user_destino FROM shipments WHERE is_archived = 0 AND estado != 'Entregado'").all();
     for (const shipment of active) {
       try {
         const tracking = await getShipmentTracking(shipment);
@@ -717,6 +740,27 @@ setInterval(async () => {
     dailyTrackingRefreshRunning = false;
   }
 }, 60_000);
+
+// Periodic automatic NACEX status check every 15 minutes
+let periodicNacexRunning = false;
+setInterval(async () => {
+  if (periodicNacexRunning || dailyTrackingRefreshRunning) return;
+  periodicNacexRunning = true;
+  try {
+    const activeNacex = db.prepare("SELECT id, id_envio, curier, estado, is_archived, empresa, user_destino FROM shipments WHERE is_archived = 0 AND upper(curier) = 'NACEX' AND lower(estado) != 'entregado'").all();
+    for (const shipment of activeNacex) {
+      const tid = String(shipment.id_envio || "").trim();
+      if (!tid || tid.toLowerCase().includes("pdt")) continue;
+      try {
+        const tracking = await getShipmentTracking(shipment);
+        saveTrackingStatus(shipment, tracking);
+      } catch {}
+      await new Promise((r) => setTimeout(r, 600));
+    }
+  } finally {
+    periodicNacexRunning = false;
+  }
+}, 15 * 60_000);
 
 /* =========================
    STATIC ROUTES / FALLBACK
@@ -944,8 +988,10 @@ function setSetting(key, value) {
 function getBranding() {
   const siteName = getSetting("site_name", "").trim() || "Nexo";
   const logoUrl = getSetting("site_logo", "").trim() || null;
+  const darkLogoUrl = getSetting("site_logo_dark", "").trim() || null;
   const faviconUrl = getSetting("site_favicon", "").trim() || null;
-  return { siteName, logoUrl, faviconUrl };
+  const hideSiteName = getSetting("hide_site_name", "0") === "1";
+  return { siteName, logoUrl, darkLogoUrl, faviconUrl, hideSiteName };
 }
 
 function getCompanySettings() {
@@ -996,6 +1042,9 @@ app.put("/api/branding", requireAdmin, (req, res) => {
   if (!rawName) return res.status(400).json({ error: "O nome da web é obrigatorio." });
   if (rawName.length > 80) return res.status(400).json({ error: "O nome da web non pode superar os 80 caracteres." });
   setSetting("site_name", rawName);
+  if (req.body?.hideSiteName !== undefined) {
+    setSetting("hide_site_name", req.body.hideSiteName ? "1" : "0");
+  }
   const branding = getBranding();
   broadcast("branding_updated", { branding }, req.headers["x-client-id"]);
   res.json({ ok: true, branding });
@@ -1032,6 +1081,37 @@ app.delete("/api/branding/logo", requireAdmin, (req, res) => {
   res.json({ ok: true, branding });
 });
 
+app.post("/api/branding/logo-dark", requireAdmin, brandingUpload.single("file"), (req, res) => {
+  if (!req.file) return res.status(400).json({ error: "Non se recibiu ningún arquivo." });
+  try {
+    const ext = path.extname(req.file.originalname || "").toLowerCase();
+    const allowed = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"]);
+    if (!allowed.has(ext)) {
+      return res.status(400).json({ error: "Formato non soportado. Usa PNG, JPG, WEBP, GIF ou SVG." });
+    }
+    cleanBrandingFiles("darklogo-");
+    const filename = `darklogo-${Date.now()}${ext}`;
+    fs.copyFileSync(req.file.path, path.join(BRANDING_DIR, filename));
+    setSetting("site_logo_dark", `/branding/${filename}`);
+    const branding = getBranding();
+    broadcast("branding_updated", { branding }, req.headers["x-client-id"]);
+    res.json({ ok: true, branding });
+  } catch (e) {
+    console.error("[branding] dark logo upload error", e);
+    res.status(500).json({ error: "Erro ao gardar o logo escuro." });
+  } finally {
+    fs.rm(req.file.path, { force: true }, () => {});
+  }
+});
+
+app.delete("/api/branding/logo-dark", requireAdmin, (req, res) => {
+  cleanBrandingFiles("darklogo-");
+  setSetting("site_logo_dark", "");
+  const branding = getBranding();
+  broadcast("branding_updated", { branding }, req.headers["x-client-id"]);
+  res.json({ ok: true, branding });
+});
+
 app.post("/api/branding/favicon", requireAdmin, brandingUpload.single("file"), (req, res) => {
   if (!req.file) return res.status(400).json({ error: "Non se recibiu ningún arquivo." });
   try {
@@ -1061,6 +1141,16 @@ app.delete("/api/branding/favicon", requireAdmin, (req, res) => {
   const branding = getBranding();
   broadcast("branding_updated", { branding }, req.headers["x-client-id"]);
   res.json({ ok: true, branding });
+});
+
+app.get("/api/settings/maps", (req, res) => {
+  res.json({ googleMapsApiKey: getSetting("google_maps_api_key", "").trim() });
+});
+
+app.put("/api/settings/maps", requireAdmin, (req, res) => {
+  const key = String(req.body?.googleMapsApiKey ?? "").trim();
+  setSetting("google_maps_api_key", key);
+  res.json({ ok: true, googleMapsApiKey: key });
 });
 
 app.get("/api/settings/company", (req, res) => {
@@ -1477,6 +1567,16 @@ app.get("/api/shipments/:id/sync-nacex", async (req, res) => {
 
     if (newState !== sh.estado) {
       db.prepare("UPDATE shipments SET estado = ?, updated_at = ? WHERE id = ?").run(newState, nowISO(), id);
+      addShipmentHistory(sh.id, `Sincronización NACEX: ${newState}`, "NACEX");
+      if (newState === "Entregado" && String(sh.estado || "").toLowerCase() !== "entregado") {
+        broadcast("shipment_delivered", {
+          id: sh.id,
+          id_envio: sh.id_envio || `#${sh.id}`,
+          empresa: sh.empresa || "",
+          user_destino: sh.user_destino || "",
+          curier: sh.curier || "NACEX"
+        }, null);
+      }
       return res.json({ ok: true, oldState: sh.estado, newState, updated: true });
     }
     res.json({ ok: true, state: sh.estado, updated: false });
@@ -1504,6 +1604,16 @@ app.get("/api/shipments/sync-all-nacex", async (req, res) => {
 
           if (ns !== sh.estado) {
             db.prepare("UPDATE shipments SET estado = ?, updated_at = ? WHERE id = ?").run(ns, nowISO(), s.id);
+            addShipmentHistory(s.id, `Sincronización NACEX: ${ns}`, "NACEX");
+            if (ns === "Entregado" && String(sh.estado || "").toLowerCase() !== "entregado") {
+              broadcast("shipment_delivered", {
+                id: sh.id,
+                id_envio: sh.id_envio || `#${sh.id}`,
+                empresa: sh.empresa || "",
+                user_destino: sh.user_destino || "",
+                curier: sh.curier || "NACEX"
+              }, null);
+            }
             count++;
           }
         }
@@ -1867,7 +1977,13 @@ async function renderLabelToPDF(doc, shipment, idx) {
   boxY += 63;
   drawInfoBox("DIRECCIÓN", shipment.direccion, x + pad, boxY, contentW, 64);
   boxY += 73;
-  if (shipment.cod_recollida) drawInfoBox("CÓDIGO DE RECOLLIDA", shipment.cod_recollida, x + pad, boxY, contentW, 48);
+  if (shipment.cod_recollida) {
+    drawInfoBox("CÓDIGO DE RECOLLIDA", shipment.cod_recollida, x + pad, boxY, contentW, 46);
+    boxY += 54;
+  }
+  if (shipment.descricion) {
+    drawInfoBox("OBSERVACIÓNS", shipment.descricion, x + pad, boxY, contentW, 46);
+  }
 
   const footerY = cellH - 64;
   doc.moveTo(x + pad, footerY - 14).lineTo(x + cellW - pad, footerY - 14).lineWidth(0.7).strokeColor("#cbd0d1").stroke();

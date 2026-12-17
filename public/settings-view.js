@@ -27,6 +27,31 @@ export function initSettingsModule(ctx) {
     badge.textContent = `${label} (${isAdmin ? "admin" : "usuario"})`;
   }
 
+  const fullNameInput = el("set-profile-fullname");
+  if (fullNameInput) {
+    fullNameInput.value = user?.full_name || "";
+  }
+  el("settings-profile-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const fullName = fullNameInput?.value.trim() || "";
+    try {
+      const res = await api("/api/users/me/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ full_name: fullName })
+      });
+      user.full_name = res.full_name;
+      ctx.onProfileChanged?.(user);
+      if (badge) {
+        const label = user.full_name || user.username || "Usuario";
+        badge.textContent = `${label} (${isAdmin ? "admin" : "usuario"})`;
+      }
+      showToast("Nome completo gardado");
+    } catch (err) {
+      showToast(err.message);
+    }
+  });
+
   // Theme & Accent
   const themeSel = el("set-theme");
   if (themeSel) {
@@ -128,6 +153,8 @@ export function initSettingsModule(ctx) {
     if (nameInput && document.activeElement !== nameInput) {
       nameInput.value = branding.siteName || "Nexo";
     }
+    const hideChk = el("brand-hide-name");
+    if (hideChk) hideChk.checked = Boolean(branding.hideSiteName);
 
     const logoPrev = el("brand-logo-preview");
     const resetLogoBtn = el("btn-reset-logo");
@@ -136,8 +163,20 @@ export function initSettingsModule(ctx) {
         logoPrev.innerHTML = `<img src="${escapeHtml(branding.logoUrl)}" alt="Logo" class="max-h-12 max-w-full object-contain" />`;
         resetLogoBtn?.classList.remove("hidden");
       } else {
-        logoPrev.innerHTML = `<span class="text-xs font-mono" style="color: var(--text-muted);">Sen logo personalizado</span>`;
+        logoPrev.innerHTML = `<span class="text-xs font-mono text-slate-500">Sen logo personalizado</span>`;
         resetLogoBtn?.classList.add("hidden");
+      }
+    }
+
+    const darkLogoPrev = el("brand-dark-logo-preview");
+    const resetDarkLogoBtn = el("btn-reset-dark-logo");
+    if (darkLogoPrev) {
+      if (branding.darkLogoUrl) {
+        darkLogoPrev.innerHTML = `<img src="${escapeHtml(branding.darkLogoUrl)}" alt="Logo escuro" class="max-h-12 max-w-full object-contain" />`;
+        resetDarkLogoBtn?.classList.remove("hidden");
+      } else {
+        darkLogoPrev.innerHTML = `<span class="text-xs font-mono text-zinc-400">Usa o logo normal</span>`;
+        resetDarkLogoBtn?.classList.add("hidden");
       }
     }
 
@@ -157,23 +196,32 @@ export function initSettingsModule(ctx) {
   function initBrandingManager() {
     renderBrandingPreview(ctx.getBranding());
 
-    el("branding-name-form")?.addEventListener("submit", async (e) => {
-      e.preventDefault();
+    async function saveBrandingText(toastMsg = "Identidade da web gardada") {
       const siteName = el("brand-site-name").value.trim();
+      const hideSiteName = Boolean(el("brand-hide-name")?.checked);
       if (!siteName) return showToast("Introduce o nome da web");
       try {
         const res = await api("/api/branding", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ siteName })
+          body: JSON.stringify({ siteName, hideSiteName })
         });
         const updated = applyBrandingToDOM(res.branding);
         onBrandingChanged?.(updated);
         renderBrandingPreview(updated);
-        showToast("Nome da web gardado");
+        showToast(toastMsg);
       } catch (err) {
         showToast(err.message);
       }
+    }
+
+    el("branding-name-form")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await saveBrandingText("Nome da web gardado");
+    });
+
+    el("brand-hide-name")?.addEventListener("change", async () => {
+      await saveBrandingText("Visibilidade do nome actualizada");
     });
 
     el("btn-upload-logo")?.addEventListener("click", () => el("file-brand-logo")?.click());
@@ -202,6 +250,37 @@ export function initSettingsModule(ctx) {
         onBrandingChanged?.(updated);
         renderBrandingPreview(updated);
         showToast("Logo restaurado por defecto");
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    el("btn-upload-dark-logo")?.addEventListener("click", () => el("file-brand-dark-logo")?.click());
+    el("file-brand-dark-logo")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("file", file);
+      try {
+        const res = await api("/api/branding/logo-dark", { method: "POST", body: fd });
+        const updated = applyBrandingToDOM(res.branding);
+        onBrandingChanged?.(updated);
+        renderBrandingPreview(updated);
+        showToast("Logo modo escuro actualizado");
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        e.target.value = "";
+      }
+    });
+
+    el("btn-reset-dark-logo")?.addEventListener("click", async () => {
+      try {
+        const res = await api("/api/branding/logo-dark", { method: "DELETE" });
+        const updated = applyBrandingToDOM(res.branding);
+        onBrandingChanged?.(updated);
+        renderBrandingPreview(updated);
+        showToast("Logo modo escuro eliminado");
       } catch (err) {
         showToast(err.message);
       }
@@ -484,8 +563,13 @@ export function initSettingsModule(ctx) {
 
   async function initAutomationManager() {
     await renderArchiveStatesMgr();
-    const trackData = await api("/api/settings/tracking").catch(() => ({}));
+    const [trackData, mapsData] = await Promise.all([
+      api("/api/settings/tracking").catch(() => ({})),
+      api("/api/settings/maps").catch(() => ({}))
+    ]);
     if (el("cfgTrackingKey")) el("cfgTrackingKey").value = trackData.trackKey || "";
+    if (el("cfgGoogleMapsKey")) el("cfgGoogleMapsKey").value = mapsData.googleMapsApiKey || "";
+
     el("btnSaveTrackingKey")?.addEventListener("click", async () => {
       try {
         await api("/api/settings/tracking", {
@@ -494,6 +578,21 @@ export function initSettingsModule(ctx) {
           body: JSON.stringify({ trackKey: el("cfgTrackingKey").value })
         });
         showToast("API Key gardada");
+      } catch (err) {
+        showToast(err.message);
+      }
+    });
+
+    el("btnSaveGoogleMapsKey")?.addEventListener("click", async () => {
+      try {
+        const val = el("cfgGoogleMapsKey").value.trim();
+        await api("/api/settings/maps", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ googleMapsApiKey: val })
+        });
+        ctx.onMapsKeyChanged?.(val);
+        showToast(val ? "API Key de Google Maps gardada" : "Mapa configurado con OpenStreetMap");
       } catch (err) {
         showToast(err.message);
       }

@@ -100,7 +100,9 @@ function applyTemplate(tpl, sh, co) {
     destino_nome: isRet ? (co.name || "") : (sh.empresa || ""),
     destino_contacto: isRet ? "Recepción Devolucións" : (sh.user_destino || ""),
     destino_direccion: isRet ? coAddr : destAddr,
-    tramitado_por: sh.solicitante || ""
+    tramitado_por: sh.solicitante || "",
+    observacions: sh.descricion || "",
+    descricion: sh.descricion || ""
   };
   return String(tpl || "")
     .replace(/\{\{([a-z0-9_]+)\}\}/gi, (m, k) => map[k.toLowerCase()] ?? m)
@@ -121,7 +123,8 @@ function shipmentBlock(sh) {
     ["Tipo", displayTipo(sh.tipo)],
     ["Curier", sh.curier],
     ["Data", isoToDMY(sh.data_solicitude)],
-    ["Bultos", sh.unidades]
+    ["Bultos", sh.unidades],
+    ["Observacións", sh.descricion]
   ];
   return f.filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join("\n");
 }
@@ -184,6 +187,12 @@ function buildTagHTML(sh, current, total, co, branding) {
             ? `<div class="pt-1.5 flex flex-wrap gap-2 text-[11px] font-mono text-slate-700">
                 ${sh.cod_recollida ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300">REC: ${esc(sh.cod_recollida)}</span>` : ""}
                 ${sh.id_retorno ? `<span class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-300">RET: ${esc(sh.id_retorno)}</span>` : ""}
+              </div>`
+            : ""}
+          ${sh.descricion
+            ? `<div class="mt-2 p-2 rounded bg-slate-50 border border-slate-300">
+                <div class="text-[9px] font-mono uppercase text-slate-500 font-bold">OBSERVACIÓNS</div>
+                <div class="text-[11px] text-slate-800 leading-snug whitespace-pre-line">${esc(sh.descricion)}</div>
               </div>`
             : ""}
         </div>

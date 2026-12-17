@@ -396,3 +396,8 @@ body {
   color: var(--text-secondary) !important;
 }
 
+/* Dark mode styling for standard OpenStreetMap tiles */
+html.dark .leaflet-tile-pane.osm-dark-filter {
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}
+

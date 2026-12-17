@@ -38,7 +38,7 @@
       </button>
       <div class="flex items-center gap-2 shrink-0 cursor-pointer" onclick="window.nexo?.switchView('active')">
         <div data-brand-logo-slot class="w-6 h-6 rounded-md flex items-center justify-center font-mono font-bold text-xs text-white" style="background: var(--accent);">N</div>
-        <span data-brand-name class="font-semibold text-sm tracking-tight">Nexo</span>
+        <span data-brand-name-nav class="font-semibold text-sm tracking-tight">Nexo</span>
       </div>
       <span class="text-xs px-2 py-0.5 rounded-md obs-card border font-mono text-[11px] truncate" style="color: var(--text-secondary);" id="header-view-badge">Envíos Activos</span>
     </div>
@@ -64,9 +64,9 @@
       <!-- Menú Usuario Autenticado -->
       <div class="relative" id="user-dropdown-wrapper">
         <button id="btnUserMenuToggle" type="button" class="obs-btn text-xs py-1 px-2.5" title="Conta de usuario">
-          <span id="header-user-avatar" class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style="background: var(--accent);">U</span>
-          <span id="header-local-user" class="hidden sm:inline max-w-[140px] truncate">Usuario</span>
-          <svg class="w-3 h-3 opacity-70" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          <span id="header-user-avatar" class="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0" style="background: var(--accent);">U</span>
+          <span id="header-local-user" class="whitespace-nowrap">Usuario</span>
+          <svg class="w-3 h-3 opacity-70 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
         <div id="userDropdownMenu" class="hidden absolute right-0 mt-1.5 w-52 rounded-xl border obs-border obs-sidebar shadow-2xl py-1 z-40">
           <div class="px-3 py-2 border-b obs-border">
@@ -256,21 +256,25 @@
                     <svg class="w-3.5 h-3.5 shrink-0" style="color: var(--accent);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
                     <span>Tramitar Correo</span>
                   </button>
-                  <button type="button" id="act-labels" class="w-full px-3 py-2 text-left text-xs flex items-center gap-2 hover:bg-black/10 transition">
-                    <svg class="w-3.5 h-3.5 shrink-0" style="color: var(--accent);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                    <span>Ver Etiquetas PDF</span>
+                  <div class="my-1 border-t obs-border"></div>
+                  <button type="button" id="btn-edit-shipment" class="w-full px-3 py-2 text-left text-xs flex items-center gap-2 hover:bg-black/10 transition">
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                    <span>Editar</span>
+                  </button>
+                  <button type="button" id="btn-clone-shipment" class="w-full px-3 py-2 text-left text-xs flex items-center gap-2 hover:bg-black/10 transition">
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                    <span>Clonar</span>
+                  </button>
+                  <button type="button" id="btn-delete-shipment" class="hidden w-full px-3 py-2 text-left text-xs flex items-center gap-2 text-red-400 hover:bg-red-500/10 transition">
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    <span>Eliminar</span>
                   </button>
                 </div>
               </div>
 
-              <button type="button" id="btn-clone-shipment" class="obs-btn">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                <span>Clonar</span>
-              </button>
-
-              <button type="button" id="btn-edit-shipment" class="obs-btn">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                <span>Editar</span>
+              <button type="button" id="act-labels" class="obs-btn">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                <span>Etiquetas PDF</span>
               </button>
 
               <button type="button" id="btn-complete-shipment" class="obs-btn obs-btn-success">
@@ -281,11 +285,6 @@
               <button type="button" id="btn-restore-shipment" class="obs-btn hidden">
                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
                 <span>Restaurar</span>
-              </button>
-
-              <button type="button" id="btn-delete-shipment" class="obs-btn obs-btn-danger hidden">
-                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                <span>Eliminar</span>
               </button>
 
               <div class="h-5 w-px mx-1" style="background: var(--border-strong);"></div>
@@ -449,10 +448,10 @@
                 </div>
               </div>
 
-              <!-- Descrición / Notas -->
+              <!-- Observacións -->
               <div class="obs-card border rounded-xl p-4 space-y-2">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--text-secondary);">Descrición / Observacións</span>
+                  <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--text-secondary);">Observacións</span>
                 </div>
                 <p id="detail-notes" class="text-sm whitespace-pre-line" style="color: var(--text-primary);">Sen observacións.</p>
               </div>
@@ -667,6 +666,20 @@
 
             <div class="obs-card border rounded-xl p-5 space-y-4">
               <div class="border-b obs-border pb-2.5">
+                <h3 class="text-sm font-semibold">Perfil do Usuario</h3>
+                <p class="text-xs mt-0.5" style="color: var(--text-secondary);">Nome completo que se mostra na barra superior e ao asinar envíos e comentarios.</p>
+              </div>
+              <form id="settings-profile-form" class="flex flex-col sm:flex-row gap-2.5 items-end">
+                <div class="flex-1 w-full">
+                  <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Nome Completo</label>
+                  <input id="set-profile-fullname" type="text" maxlength="100" placeholder="Ex: Martín Meizoso Martínez" class="obs-input text-xs" />
+                </div>
+                <button type="submit" class="obs-btn obs-btn-primary text-xs">Gardar Nome</button>
+              </form>
+            </div>
+
+            <div class="obs-card border rounded-xl p-5 space-y-4">
+              <div class="border-b obs-border pb-2.5">
                 <h3 class="text-sm font-semibold">Seguridade da Conta</h3>
                 <p class="text-xs mt-0.5" style="color: var(--text-secondary);">Cambia o contrasinal da túa conta de usuario.</p>
               </div>
@@ -700,30 +713,52 @@
               </div>
 
               <!-- Nome da web -->
-              <form id="branding-name-form" class="flex flex-col sm:flex-row gap-2.5 items-end">
-                <div class="flex-1 w-full">
-                  <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Nome da Web</label>
-                  <input id="brand-site-name" type="text" maxlength="80" placeholder="Ex: Nexo" class="obs-input" required />
+              <form id="branding-name-form" class="space-y-3">
+                <div class="flex flex-col sm:flex-row gap-2.5 items-end">
+                  <div class="flex-1 w-full">
+                    <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Nome da Web</label>
+                    <input id="brand-site-name" type="text" maxlength="80" placeholder="Ex: Nexo" class="obs-input" required />
+                  </div>
+                  <button type="submit" class="obs-btn obs-btn-primary">Gardar</button>
                 </div>
-                <button type="submit" class="obs-btn obs-btn-primary">Gardar Nome</button>
+                <label class="flex items-center gap-2 text-xs cursor-pointer" style="color: var(--text-secondary);">
+                  <input id="brand-hide-name" type="checkbox" class="w-4 h-4 accent-purple-500" />
+                  <span>Ocultar o nome na barra de navegación (mostrar só o logo)</span>
+                </label>
               </form>
 
-              <!-- Logo e Favicon -->
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-                <!-- Logo -->
+              <!-- Logos e Favicon -->
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
+                <!-- Logo Normal / Claro / Etiquetas -->
                 <div class="p-4 rounded-xl border obs-border space-y-3" style="background: var(--bg-editor);">
                   <div class="flex items-center justify-between">
-                    <span class="text-xs font-semibold">Logotipo da Web</span>
+                    <span class="text-xs font-semibold">Logo Normal (Claro / Etiquetas)</span>
                     <button id="btn-reset-logo" type="button" class="text-[11px] text-red-400 hover:underline hidden">Restaurar</button>
                   </div>
-                  <div class="h-16 rounded-lg border obs-border flex items-center justify-center p-2 obs-card">
-                    <div id="brand-logo-preview" class="text-xs font-mono" style="color: var(--text-muted);">Sen logo personalizado</div>
+                  <div class="h-16 rounded-lg border obs-border flex items-center justify-center p-2 bg-white">
+                    <div id="brand-logo-preview" class="text-xs font-mono text-slate-500">Sen logo personalizado</div>
                   </div>
                   <div class="flex items-center gap-2">
                     <input id="file-brand-logo" type="file" accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/*" class="hidden" />
                     <button id="btn-upload-logo" type="button" class="obs-btn obs-btn-primary text-xs w-full">Subir Logo</button>
                   </div>
-                  <p class="text-[11px]" style="color: var(--text-muted);">Formatos: PNG, JPG, WEBP, SVG (máx. 5 MB).</p>
+                  <p class="text-[11px]" style="color: var(--text-muted);">Emprégase sempre nas etiquetas e no modo claro.</p>
+                </div>
+
+                <!-- Logo Modo Escuro -->
+                <div class="p-4 rounded-xl border obs-border space-y-3" style="background: var(--bg-editor);">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold">Logo Modo Escuro (Opcional)</span>
+                    <button id="btn-reset-dark-logo" type="button" class="text-[11px] text-red-400 hover:underline hidden">Restaurar</button>
+                  </div>
+                  <div class="h-16 rounded-lg border obs-border flex items-center justify-center p-2 bg-zinc-900">
+                    <div id="brand-dark-logo-preview" class="text-xs font-mono text-zinc-400">Usa o logo normal</div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <input id="file-brand-dark-logo" type="file" accept=".png,.jpg,.jpeg,.webp,.gif,.svg,image/*" class="hidden" />
+                    <button id="btn-upload-dark-logo" type="button" class="obs-btn obs-btn-primary text-xs w-full">Subir Logo Escuro</button>
+                  </div>
+                  <p class="text-[11px]" style="color: var(--text-muted);">Móstrase na barra superior cando está activo o modo escuro.</p>
                 </div>
 
                 <!-- Favicon -->
@@ -809,7 +844,7 @@
             <div class="obs-card border rounded-xl p-5 space-y-4">
               <div class="border-b obs-border pb-2.5">
                 <h3 class="text-sm font-semibold">Plantillas de Correo</h3>
-                <p class="text-xs mt-1" style="color: var(--text-secondary);">Variables compatibles: <code class="font-mono">{empresa}</code>, <code class="font-mono">{usuario}</code>, <code class="font-mono">{curier}</code>, <code class="font-mono">{tipo}</code>, <code class="font-mono">{data_solicitude}</code>, <code class="font-mono">{destino}</code>, <code class="font-mono">{direccion}</code>, <code class="font-mono">{id_seguimento}</code>, <code class="font-mono">{bultos}</code></p>
+                <p class="text-xs mt-1" style="color: var(--text-secondary);">Variables compatibles: <code class="font-mono">{empresa}</code>, <code class="font-mono">{usuario}</code>, <code class="font-mono">{curier}</code>, <code class="font-mono">{tipo}</code>, <code class="font-mono">{data_solicitude}</code>, <code class="font-mono">{destino}</code>, <code class="font-mono">{direccion}</code>, <code class="font-mono">{id_seguimento}</code>, <code class="font-mono">{bultos}</code>, <code class="font-mono">{observacions}</code></p>
               </div>
 
               <div>
@@ -856,6 +891,17 @@
               <div class="flex flex-col sm:flex-row gap-2">
                 <input id="cfgTrackingKey" type="password" placeholder="Chave secreta de integración" class="obs-input text-xs" />
                 <button id="btnSaveTrackingKey" type="button" class="obs-btn obs-btn-primary text-xs">Gardar API Key</button>
+              </div>
+            </div>
+
+            <div class="obs-card border rounded-xl p-5 space-y-3">
+              <div class="border-b obs-border pb-2.5">
+                <h3 class="text-sm font-semibold">Mapa de Destinos (Google Maps / OpenStreetMap)</h3>
+                <p class="text-xs mt-0.5" style="color: var(--text-secondary);">Se introduces unha API Key de Google Maps JavaScript API, o mapa de destinos usará Google Maps. Se fica baleiro, funcionará automaticamente con OpenStreetMap sen necesidade de API Key.</p>
+              </div>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="cfgGoogleMapsKey" type="password" placeholder="Google Maps API Key (opcional)" class="obs-input text-xs" />
+                <button id="btnSaveGoogleMapsKey" type="button" class="obs-btn obs-btn-primary text-xs">Gardar API Key</button>
               </div>
             </div>
           </div>
@@ -1065,8 +1111,9 @@
           </div>
 
           <div class="sm:col-span-2">
-            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Descrición / Observacións</label>
-            <textarea id="form-notes" rows="2" placeholder="Observacións do envío..." class="obs-input resize-none"></textarea>
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Observacións</label>
+            <textarea id="form-notes" rows="2" placeholder="Observacións visibles para o transportista..." class="obs-input resize-none"></textarea>
+            <p class="text-[11px] mt-1 text-amber-400">Aviso: Este campo é visible para a empresa de loxística (móstrase nas etiquetas e correos). Se queres engadir unha nota interna privada, pódelo facer despois de crear o envío no apartado de Comentarios.</p>
           </div>
         </div>
 

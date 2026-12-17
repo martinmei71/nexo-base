@@ -6,7 +6,9 @@ const ACCENT_RGB_STORAGE_KEY = "nexo_accent_rgb_v1";
 export const DEFAULT_BRANDING = {
   siteName: "Nexo",
   logoUrl: null,
-  faviconUrl: null
+  darkLogoUrl: null,
+  faviconUrl: null,
+  hideSiteName: false
 };
 
 export function buildDefaultFaviconHref(siteName = "Nexo") {
@@ -36,16 +38,24 @@ export function applyBrandingToDOM(branding, pageSuffix = "") {
     el.textContent = b.siteName;
   });
 
+  document.querySelectorAll("[data-brand-name-nav]").forEach((el) => {
+    el.textContent = b.siteName;
+    el.classList.toggle("hidden", Boolean(b.hideSiteName));
+  });
+
+  const isDark = document.documentElement.classList.contains("dark");
+  const effectiveLogo = (isDark && b.darkLogoUrl) ? b.darkLogoUrl : b.logoUrl;
+
   document.querySelectorAll("[data-brand-logo-slot]").forEach((slot) => {
     const letter = String(b.siteName || "N").trim().charAt(0).toUpperCase() || "N";
-    if (b.logoUrl) {
-      slot.innerHTML = `<img src="${b.logoUrl}" alt="${b.siteName}" class="brand-logo-img" />`;
-      slot.classList.remove("w-6", "h-6", "rounded-md", "font-mono", "font-bold", "text-xs", "text-white");
+    if (effectiveLogo) {
+      slot.innerHTML = `<img src="${effectiveLogo}" alt="${b.siteName}" class="brand-logo-img" style="height:24px;max-width:140px;width:auto;object-fit:contain;display:block;border-radius:4px;" />`;
+      slot.classList.remove("w-6", "h-6", "w-8", "h-8", "rounded-md", "rounded-lg", "font-mono", "font-bold", "text-xs", "text-sm", "text-white");
       slot.style.background = "transparent";
     } else {
       slot.textContent = letter;
-      slot.style.background = "var(--accent)";
-      slot.classList.add("w-6", "h-6", "rounded-md", "flex", "items-center", "justify-content-center", "font-mono", "font-bold", "text-xs", "text-white");
+      slot.style.background = "var(--accent, #8b6cef)";
+      slot.classList.add("w-6", "h-6", "rounded-md", "flex", "items-center", "justify-center", "font-mono", "font-bold", "text-xs", "text-white");
     }
   });
 
@@ -83,6 +93,7 @@ export function applyThemeMode(mode) {
   }
   html.classList.toggle("dark", actual === "dark");
   html.setAttribute("data-theme", actual);
+  applyBrandingToDOM(getCachedBranding());
   return actual;
 }
 

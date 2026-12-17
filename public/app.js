@@ -151,6 +151,10 @@ let currentContactDetail = null;
 let leafletMapInstance = null;
 let leafletMarkersLayer = null;
 let leafletTileLayer = null;
+let googleMapsApiKey = "";
+let googleMapInstance = null;
+let googleMapMarkers = {};
+let googleMapInfoWindow = null;
 
 let settingsModuleApi = null;
 
@@ -176,15 +180,58 @@ async function flushPrefs() {
   } catch {}
 }
 
-// Notifications
-function addNotification(msg) {
+// Notifications & Sound
+let audioCtx = null;
+function unlockAudioContext() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  } catch {}
+}
+window.addEventListener("pointerdown", unlockAudioContext, { once: true });
+window.addEventListener("keydown", unlockAudioContext, { once: true });
+
+function playNotificationSound(type = "info") {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const now = audioCtx.currentTime;
+    const playTone = (freq, startOffset, dur, gainPeak = 0.08) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      gain.gain.setValueAtTime(0.0001, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(gainPeak, now + startOffset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + dur);
+    };
+
+    if (type === "delivered") {
+      playTone(659.25, 0, 0.16, 0.08);
+      playTone(880, 0.11, 0.24, 0.09);
+    } else {
+      playTone(587.33, 0, 0.18, 0.07);
+      playTone(783.99, 0.1, 0.2, 0.06);
+    }
+  } catch {}
+}
+
+function addNotification(msg, kind = "info") {
   const list = el("notifList");
   const badge = el("notifBadge");
   if (!list) return;
   if (list.textContent.includes("Non hai notificacións recentes")) list.innerHTML = "";
   const row = document.createElement("div");
   row.className = "px-3.5 py-2.5 text-xs space-y-0.5";
-  row.innerHTML = `<div>${escapeHtml(msg)}</div><div class="text-[10px] font-mono" style="color: var(--text-muted);">${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>`;
+  const accentHtml = kind === "delivered"
+    ? `<span class="inline-block w-2 h-2 rounded-full bg-emerald-400 mr-1.5"></span>`
+    : `<span class="inline-block w-2 h-2 rounded-full mr-1.5" style="background: var(--accent);"></span>`;
+  row.innerHTML = `<div>${accentHtml}${escapeHtml(msg)}</div><div class="text-[10px] font-mono" style="color: var(--text-muted);">${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>`;
   list.prepend(row);
   badge?.classList.remove("hidden");
 }
@@ -196,7 +243,16 @@ function connectSSE() {
       const d = JSON.parse(e.data);
       if (d.type === "new_shipment") {
         const msg = `Novo envío para "${d.user_destino || "Destinatario"}" rexistrado.`;
-        addNotification(msg);
+        addNotification(msg, "info");
+        playNotificationSound("info");
+        showToast(msg);
+        refreshShipments();
+      } else if (d.type === "shipment_delivered") {
+        const refLabel = d.id_envio || `#${d.id}`;
+        const destLabel = [d.empresa, d.user_destino].filter(Boolean).join(" — ");
+        const msg = `Entregouse o envío ${refLabel}${destLabel ? ` (${destLabel})` : ""}.`;
+        addNotification(msg, "delivered");
+        playNotificationSound("delivered");
         showToast(msg);
         refreshShipments();
       } else if (d.type === "branding_updated" && d.branding) {
@@ -414,7 +470,7 @@ function renderShipmentList() {
               <span class="w-1.5 h-1.5 rounded-full inline-block" style="background: ${dotColor};"></span>
               <span>${escapeHtml(s.estado)}</span>
             </span>
-            <span class="font-mono">${s.unidades || 1} bulto${(s.unidades || 1) > 1 ? "s" : ""}${s.has_batteries ? " · ⚡" : ""}</span>
+            <span class="font-mono">${s.unidades || 1} bulto${(s.unidades || 1) > 1 ? "s" : ""}${s.has_batteries ? ' <span title="Contén baterías de litio (ADR UN3481)">· ⚡</span>' : ""}</span>
           </div>
         </div>
       `;
@@ -914,7 +970,7 @@ async function deleteContact(contactId) {
   }
 }
 
-// Destinations Interactive Map (Leaflet + CARTO / OSM fallback + Nominatim cache)
+// Destinations Interactive Map (Google Maps if API Key configured, else OpenStreetMap)
 let leafletResizeObserver = null;
 const geocodeMemoryCache = new Map();
 
@@ -936,32 +992,37 @@ function ensureLeafletLoaded() {
   });
 }
 
-function getCompatibleTileUrl() {
-  const isDark = document.documentElement.classList.contains("dark");
-  return isDark
-    ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-    : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+function ensureGoogleMapsLoaded(apiKey) {
+  if (!apiKey) return Promise.resolve(false);
+  if (window.google?.maps?.Map) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    window.gm_authFailure = () => resolve(false);
+    const existing = document.querySelector("script[data-gmaps-api]");
+    if (existing) existing.remove();
+    const script = document.createElement("script");
+    script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}`;
+    script.async = true;
+    script.defer = true;
+    script.dataset.gmapsApi = "1";
+    script.onload = () => resolve(Boolean(window.google?.maps?.Map));
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
 }
 
 function updateMapTileTheme() {
   if (!leafletMapInstance || typeof L === "undefined") return;
-  if (leafletTileLayer) leafletMapInstance.removeLayer(leafletTileLayer);
-  let fellBack = false;
-  leafletTileLayer = L.tileLayer(getCompatibleTileUrl(), {
-    subdomains: "abcd",
-    maxZoom: 19,
-    attribution: "&copy; OpenStreetMap &copy; CARTO"
-  }).addTo(leafletMapInstance);
-
-  leafletTileLayer.on("tileerror", () => {
-    if (fellBack || !leafletMapInstance) return;
-    fellBack = true;
-    leafletMapInstance.removeLayer(leafletTileLayer);
+  if (!leafletTileLayer) {
     leafletTileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
-      attribution: "&copy; OpenStreetMap"
+      attribution: "&copy; OpenStreetMap contributors"
     }).addTo(leafletMapInstance);
-  });
+  }
+  const tilePane = leafletMapInstance.getPane("tilePane");
+  if (tilePane) {
+    const isDark = document.documentElement.classList.contains("dark");
+    tilePane.classList.toggle("osm-dark-filter", isDark);
+  }
 }
 
 function getShipmentMapAddress(s) {
@@ -1093,7 +1154,16 @@ async function renderDestinationsMap() {
 
   listContainer.querySelectorAll(".map-card-item").forEach((card) => {
     card.addEventListener("click", () => {
-      const marker = window._nexoMapMarkers?.[card.dataset.id];
+      const id = card.dataset.id;
+      const gMarker = googleMapMarkers?.[id];
+      if (gMarker && googleMapInstance && googleMapInfoWindow) {
+        googleMapInstance.panTo(gMarker.getPosition());
+        googleMapInstance.setZoom(13);
+        googleMapInfoWindow.setContent(gMarker._nexoPopupContent);
+        googleMapInfoWindow.open(googleMapInstance, gMarker);
+        return;
+      }
+      const marker = window._nexoMapMarkers?.[id];
       if (marker && leafletMapInstance) {
         leafletMapInstance.setView(marker.getLatLng(), 13, { animate: true });
         marker.openPopup();
@@ -1109,15 +1179,127 @@ async function renderDestinationsMap() {
     });
   });
 
-  const leafletOk = await ensureLeafletLoaded();
-  if (!leafletOk || typeof L === "undefined") {
-    mapContainer.innerHTML = `<div class="p-6 text-xs text-center" style="color: var(--text-muted);">Non se puido cargar a cartografía externa (Leaflet). Comproba a conexión a internet.</div>`;
-    return;
-  }
-
-  // Wait two animation frames so #view-map has non-zero layout dimensions before L.map / fitBounds
+  // Wait two animation frames so #view-map has non-zero layout dimensions before initializing map
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   if (currentView !== "map") return;
+
+  const geocodeQueries = [];
+  actives.forEach((s) => {
+    const destAddr = getShipmentMapAddress(s);
+    if (destAddr && !geocodeMemoryCache.has(destAddr)) {
+      geocodeQueries.push({ id: s.id, query: destAddr });
+    }
+  });
+
+  // Try Google Maps JS API first if admin configured an API key
+  if (googleMapsApiKey) {
+    const gmOk = await ensureGoogleMapsLoaded(googleMapsApiKey);
+    if (gmOk && window.google?.maps?.Map) {
+      if (leafletMapInstance) {
+        leafletMapInstance.remove();
+        leafletMapInstance = null;
+        leafletTileLayer = null;
+        leafletMarkersLayer = null;
+      }
+      Object.values(googleMapMarkers).forEach((m) => m.setMap(null));
+      googleMapMarkers = {};
+
+      if (!googleMapInstance) {
+        googleMapInstance = new google.maps.Map(mapContainer, {
+          center: { lat: 42.75, lng: -7.95 },
+          zoom: 7,
+          mapTypeControl: true,
+          streetViewControl: false
+        });
+        googleMapInfoWindow = new google.maps.InfoWindow();
+      }
+
+      const gBounds = new google.maps.LatLngBounds();
+      actives.forEach((s, idx) => {
+        const destAddr = getShipmentMapAddress(s);
+        const pos = getRealLatLng(destAddr, idx);
+        const marker = new google.maps.Marker({
+          position: pos,
+          map: googleMapInstance,
+          title: `${s.empresa || s.user_destino || "#" + s.id} (${s.unidades || 1})`
+        });
+        const popupEl = document.createElement("div");
+        popupEl.style.cssText = "font-family:Inter,sans-serif;min-width:190px;color:#0f172a;";
+        popupEl.innerHTML = `
+          <div style="font-family:monospace;font-size:11px;font-weight:700;color:#6d4aff;">${escapeHtml(s.id_envio || "#" + s.id)} • ${escapeHtml(s.curier)}</div>
+          <div style="font-weight:700;font-size:13px;margin-top:2px;">${escapeHtml(s.empresa || "—")}</div>
+          <div style="font-size:11px;color:#475569;">${escapeHtml(s.user_destino || "—")}</div>
+          <div style="font-size:11px;margin-top:4px;">${escapeHtml(destAddr || "—")}</div>
+        `;
+        const openBtn = document.createElement("button");
+        openBtn.textContent = "Ver ficha do envío";
+        openBtn.style.cssText = "margin-top:8px;background:#6d4aff;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;width:100%;";
+        openBtn.onclick = () => {
+          selectedShipmentId = Number(s.id);
+          switchView("active");
+        };
+        popupEl.appendChild(openBtn);
+        marker._nexoPopupContent = popupEl;
+        marker.addListener("click", () => {
+          googleMapInfoWindow.setContent(popupEl);
+          googleMapInfoWindow.open(googleMapInstance, marker);
+        });
+        googleMapMarkers[s.id] = marker;
+        gBounds.extend(pos);
+      });
+
+      if (actives.length === 1) {
+        googleMapInstance.setCenter(gBounds.getCenter());
+        googleMapInstance.setZoom(12);
+      } else if (actives.length > 1) {
+        googleMapInstance.fitBounds(gBounds);
+      }
+
+      if (geocodeQueries.length > 0) {
+        try {
+          const uniqueQueries = [...new Set(geocodeQueries.map((x) => x.query))];
+          const geoRes = await api("/api/geocode/batch", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ queries: uniqueQueries })
+          });
+          if (currentView !== "map" || !geoRes?.results) return;
+          const updatedBounds = new google.maps.LatLngBounds();
+          let any = false;
+          actives.forEach((s, idx) => {
+            const q = getShipmentMapAddress(s);
+            const resolved = q ? geoRes.results[q] : null;
+            if (resolved && Number.isFinite(resolved.lat) && Number.isFinite(resolved.lng)) {
+              geocodeMemoryCache.set(q, resolved);
+              const gm = googleMapMarkers[s.id];
+              if (gm) {
+                gm.setPosition(resolved);
+                any = true;
+              }
+              updatedBounds.extend(resolved);
+            } else {
+              updatedBounds.extend(getRealLatLng(q, idx));
+            }
+          });
+          if (any) {
+            if (actives.length === 1) googleMapInstance.setCenter(updatedBounds.getCenter());
+            else googleMapInstance.fitBounds(updatedBounds);
+          }
+        } catch {}
+      }
+      return;
+    }
+  }
+
+  // Fallback / default: OpenStreetMap via Leaflet
+  googleMapInstance = null;
+  googleMapMarkers = {};
+
+  const leafletOk = await ensureLeafletLoaded();
+  if (!leafletOk || typeof L === "undefined") {
+    mapContainer.innerHTML = `<div class="p-6 text-xs text-center" style="color: var(--text-muted);">Non se puido cargar OpenStreetMap (Leaflet). Comproba a conexión a internet.</div>`;
+    return;
+  }
 
   if (!leafletMapInstance) {
     leafletMapInstance = L.map("interactive-pin-map", { zoomControl: true, worldCopyJump: true }).setView([42.75, -7.95], 7);
@@ -1140,13 +1322,8 @@ async function renderDestinationsMap() {
   window._nexoMapMarkers = {};
 
   const bounds = [];
-  const geocodeQueries = [];
-
   actives.forEach((s, idx) => {
     const destAddr = getShipmentMapAddress(s);
-    if (destAddr && !geocodeMemoryCache.has(destAddr)) {
-      geocodeQueries.push({ id: s.id, query: destAddr });
-    }
     const pos = getRealLatLng(destAddr, idx);
     bounds.push([pos.lat, pos.lng]);
 
@@ -1420,7 +1597,9 @@ async function dispatchShipmentEmail(sh) {
     destino_nome: isRet ? (co.name || currentBranding.siteName) : (sh.empresa || ""),
     destino_contacto: isRet ? "Recepción Devolucións" : (sh.user_destino || ""),
     destino_direccion: isRet ? coAddr : destAddr,
-    tramitado_por: sh.solicitante || ""
+    tramitado_por: sh.solicitante || "",
+    observacions: sh.descricion || "",
+    descricion: sh.descricion || ""
   };
 
   let body = String(tpl || "")
@@ -1430,7 +1609,8 @@ async function dispatchShipmentEmail(sh) {
   const summary = [
     ["Empresa", sh.empresa], ["ID", sh.id_envio], ["Destinatario", sh.user_destino],
     ["Destino", sh.destino], ["Dirección", sh.direccion], ["Tlf", sh.telefono],
-    ["Tipo", displayTipo(sh.tipo)], ["Curier", sh.curier], ["Bultos", sh.unidades]
+    ["Tipo", displayTipo(sh.tipo)], ["Curier", sh.curier], ["Bultos", sh.unidades],
+    ["Observacións", sh.descricion]
   ].filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join("\n");
 
   body = body ? `${body}\n\n${summary}` : summary;
@@ -1791,12 +1971,12 @@ function wireEvents() {
   });
 
   el("act-labels")?.addEventListener("click", () => {
-    el("actions-dropdown-menu")?.classList.add("hidden");
     if (!selectedShipmentId) return;
     window.open(`/labels.html?ids=${selectedShipmentId}`, "_blank");
   });
 
   el("btn-clone-shipment")?.addEventListener("click", () => {
+    el("actions-dropdown-menu")?.classList.add("hidden");
     const s = findShipmentById(selectedShipmentId);
     if (!s) return;
     openShipmentModal("new", {
@@ -1810,6 +1990,7 @@ function wireEvents() {
   });
 
   el("btn-edit-shipment")?.addEventListener("click", () => {
+    el("actions-dropdown-menu")?.classList.add("hidden");
     const s = findShipmentById(selectedShipmentId);
     if (s) openShipmentModal("edit", s);
   });
@@ -1862,6 +2043,7 @@ function wireEvents() {
   });
 
   el("btn-delete-shipment")?.addEventListener("click", async () => {
+    el("actions-dropdown-menu")?.classList.add("hidden");
     const s = findShipmentById(selectedShipmentId);
     if (!s) return;
     if (!(await confirmDialog("Eliminar envío", `Eliminar definitivamente o envío #${s.id}?`, { okText: "Eliminar" }))) return;
@@ -2015,6 +2197,15 @@ function wireEvents() {
   window.addEventListener("hashchange", processHash);
 }
 
+function updateHeaderUserDisplay(user) {
+  const displayName = (user?.full_name && user.full_name.trim()) ? user.full_name.trim() : (user?.username || "Usuario");
+  if (el("header-local-user")) el("header-local-user").textContent = displayName;
+  if (el("header-user-avatar")) el("header-user-avatar").textContent = displayName.charAt(0).toUpperCase();
+  if (el("menu-user-name")) el("menu-user-name").textContent = displayName;
+  if (el("menu-user-role")) el("menu-user-role").textContent = user?.role === "admin" ? "Administrador" : "Usuario";
+  if (el("comment-author-preview")) el("comment-author-preview").textContent = displayName;
+}
+
 // Boot
 document.addEventListener("DOMContentLoaded", async () => {
   applyThemeMode();
@@ -2029,12 +2220,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (user.theme) applyThemeMode(user.theme);
   if (user.accent_color) applyAccent(user.accent_color, user.accent_color_rgb);
 
-  const displayName = user.full_name || user.username || "Usuario";
-  if (el("header-local-user")) el("header-local-user").textContent = displayName;
-  if (el("header-user-avatar")) el("header-user-avatar").textContent = displayName.charAt(0).toUpperCase();
-  if (el("menu-user-name")) el("menu-user-name").textContent = displayName;
-  if (el("menu-user-role")) el("menu-user-role").textContent = user.role === "admin" ? "Administrador" : "Usuario";
-  if (el("comment-author-preview")) el("comment-author-preview").textContent = displayName;
+  updateHeaderUserDisplay(user);
 
   window.nexo = { switchView };
 
@@ -2045,7 +2231,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   await Promise.all([
     loadOptionsAndCompany(),
     refreshAddressBook(),
-    refreshShipments()
+    refreshShipments(),
+    api("/api/settings/maps").then((r) => { googleMapsApiKey = r.googleMapsApiKey || ""; }).catch(() => {})
   ]);
 
   settingsModuleApi = initSettingsModule({
@@ -2065,7 +2252,12 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (res) companySettings = res;
       renderShipmentDetail();
     },
-    onThemeChanged: () => updateMapTileTheme()
+    onThemeChanged: () => updateMapTileTheme(),
+    onMapsKeyChanged: (key) => {
+      googleMapsApiKey = key || "";
+      if (currentView === "map") renderDestinationsMap();
+    },
+    onProfileChanged: (updatedUser) => updateHeaderUserDisplay(updatedUser)
   });
 
   if (activeShipments.length > 0 && !selectedShipmentId) {

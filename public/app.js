@@ -449,7 +449,11 @@ function renderShipmentList() {
       const isActive = Number(s.id) === Number(selectedShipmentId);
       const isChecked = selectedIds.has(Number(s.id));
       const dotColor = getStatusDotColor(s.estado);
-      const trackLabel = s.id_envio || `#${s.id}`;
+      const trackLabel = s.id_envio || "Pdt. Expedición";
+      const isRetRow = normalizeTipo(s.tipo) === "recollida";
+      const listCompany = isRetRow ? (s.orixe_empresa || s.empresa || "—") : (s.empresa || "—");
+      const listRecipient = isRetRow ? (s.orixe_contacto || s.user_destino || "—") : (s.user_destino || "—");
+      const listCity = isRetRow ? (s.orixe_destino || s.destino || "") : (s.destino || "");
       return `
         <div class="shipment-item ${isActive ? "active" : ""}" data-shp-id="${s.id}">
           <div class="flex items-center justify-between gap-2">
@@ -462,8 +466,8 @@ function renderShipmentList() {
               <span class="text-[10px] font-mono px-1.5 py-0.2 rounded obs-card border">${escapeHtml(s.curier)}</span>
             </div>
           </div>
-          <div class="font-semibold text-xs mt-1 truncate">${escapeHtml(s.empresa || "—")}</div>
-          <div class="text-[11px] truncate" style="color: var(--text-secondary);">${escapeHtml(s.user_destino || "—")} ${s.destino ? "· " + escapeHtml(s.destino) : ""}</div>
+          <div class="font-semibold text-xs mt-1 truncate">${escapeHtml(listCompany)}</div>
+          <div class="text-[11px] truncate" style="color: var(--text-secondary);">${escapeHtml(listRecipient)} ${listCity ? "· " + escapeHtml(listCity) : ""}</div>
           <div class="flex items-center justify-between mt-1.5 text-[10px]" style="color: var(--text-muted);">
             <span class="flex items-center gap-1">
               <span class="w-1.5 h-1.5 rounded-full inline-block" style="background: ${dotColor};"></span>
@@ -519,6 +523,51 @@ function renderShipmentList() {
   }
 }
 
+function openTrackingForShipment(s) {
+  if (!s) return;
+  const tid = String(s.id_envio || "").trim();
+  if (!tid || tid.toLowerCase().startsWith("pdt.")) {
+    showToast("Este envío aínda non ten número de expedición asignado");
+    return;
+  }
+  if (String(s.curier || "").toUpperCase() === "NACEX") {
+    if (tid.includes("/")) {
+      const [ag, al] = tid.split("/");
+      window.open(`https://www.nacex.es/seguimientoDetalle.do?agencia_origen=${encodeURIComponent(ag)}&numero_albaran=${encodeURIComponent(al)}`, "_blank", "noopener");
+    } else {
+      window.open(`https://www.nacex.es/seguimientoDetalle.do?agencia_origen=&numero_albaran=${encodeURIComponent(tid)}`, "_blank", "noopener");
+    }
+  } else {
+    window.open(`https://www.17track.net/es#nums=${encodeURIComponent(tid)}`, "_blank", "noopener");
+  }
+}
+
+function openCompleteReturnModal(s) {
+  const modal = el("modal-complete-return");
+  if (!modal || !s) return;
+  const sub = el("complete-return-subtitle");
+  if (sub) {
+    sub.textContent = `Envío #${s.id} (${s.empresa || "—"}): selecciona que tramo queres marcar como completado. Só se arquivará cando ámbolos dous estean completados.`;
+  }
+  const envDone = Boolean(Number(s.envio_completado));
+  const retDone = Boolean(Number(s.retorno_completado));
+  const btnEnv = el("btn-complete-step-envio");
+  const btnRet = el("btn-complete-step-retorno");
+  if (btnEnv) {
+    btnEnv.disabled = envDone;
+    btnEnv.classList.toggle("opacity-50", envDone);
+    btnEnv.textContent = envDone ? "✓ Envío Completado" : "Completar Envío";
+  }
+  if (btnRet) {
+    btnRet.disabled = retDone;
+    btnRet.classList.toggle("opacity-50", retDone);
+    btnRet.textContent = retDone ? "✓ Retorno Completado" : "Completar Retorno";
+  }
+  modal.dataset.shipmentId = String(s.id);
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+}
+
 // Shipment Detail & Live Tracking
 function renderShipmentDetail() {
   const emptyEl = el("empty-detail");
@@ -534,14 +583,15 @@ function renderShipmentDetail() {
   emptyEl?.classList.add("hidden");
   contentEl?.classList.remove("hidden");
 
+  const tipoKey = normalizeTipo(s.tipo);
+  const isRetDetail = tipoKey === "recollida";
   el("detail-ref").textContent = `#${s.id}`;
-  el("detail-company").textContent = s.empresa || "Sen empresa";
-  el("detail-recipient").textContent = s.user_destino || "Sen destinatario";
+  el("detail-company").textContent = isRetDetail ? (s.orixe_empresa || s.empresa || "Sen empresa") : (s.empresa || "Sen empresa");
+  el("detail-recipient").textContent = isRetDetail ? (s.orixe_contacto || s.user_destino || "Sen contacto") : (s.user_destino || "Sen destinatario");
   el("detail-handler").textContent = s.solicitante || "—";
   el("detail-date").textContent = isoToDMY(s.data_solicitude);
 
   const typeBadge = el("detail-type-badge");
-  const tipoKey = normalizeTipo(s.tipo);
   typeBadge.textContent = displayTipo(s.tipo);
   if (tipoKey === "recollida") {
     typeBadge.style.background = "rgba(236,72,153,0.16)";
@@ -571,13 +621,51 @@ function renderShipmentDetail() {
   }
 
   el("prop-carrier").textContent = s.curier || "—";
-  el("prop-tracking").textContent = s.id_envio || "Pendente";
+  const trkEl = el("prop-tracking");
+  if (trkEl) {
+    trkEl.textContent = s.id_envio || "Pdt. Expedición";
+    const hasTrk = Boolean(s.id_envio && !String(s.id_envio).toLowerCase().startsWith("pdt."));
+    trkEl.title = hasTrk
+      ? `Abrir seguimento (${String(s.curier || "").toUpperCase() === "NACEX" ? "NACEX" : "17TRACK"})`
+      : "Sen número de expedición asignado";
+  }
   el("prop-type").textContent = displayTipo(s.tipo);
   el("prop-packages").textContent = `${s.unidades || 1} bulto${(s.unidades || 1) > 1 ? "s" : ""}`;
   el("prop-batteries").textContent = s.has_batteries ? `Si (${s.battery_bultos || s.unidades || 1} bultos)` : "Non";
   el("prop-eta").textContent = isoToDMY(s.data_estimada_entrega);
-  el("prop-phone").textContent = s.telefono || "—";
-  el("prop-email").textContent = s.mail || "—";
+  const activePhone = isRetDetail ? (s.orixe_telefono || s.telefono || "—") : (s.telefono || "—");
+  const activeEmail = isRetDetail ? (s.orixe_mail || s.mail || "—") : (s.mail || "—");
+  el("prop-phone").textContent = activePhone;
+  el("prop-email").textContent = activeEmail;
+  const emailBtn = el("btn-send-blank-email");
+  if (emailBtn) {
+    const emailVal = activeEmail === "—" ? "" : String(activeEmail).trim();
+    const hasEmail = emailVal.includes("@");
+    emailBtn.classList.toggle("hidden", !hasEmail);
+    emailBtn.href = hasEmail ? `mailto:${emailVal}` : "#";
+  }
+
+  const returnProgress = el("detail-return-progress");
+  if (returnProgress) {
+    const showReturnProgress = tipoKey === "envio_con_recollida";
+    returnProgress.classList.toggle("hidden", !showReturnProgress);
+    if (showReturnProgress) {
+      const envDone = Boolean(Number(s.envio_completado));
+      const retDone = Boolean(Number(s.retorno_completado));
+      const envBadge = el("prop-envio-done-badge");
+      const retBadge = el("prop-retorno-done-badge");
+      if (envBadge) {
+        envBadge.textContent = `Envío: ${envDone ? "Completado" : "Pendente"}`;
+        envBadge.style.background = envDone ? "rgba(34,197,94,0.16)" : "var(--bg-elevated)";
+        envBadge.style.color = envDone ? "#16a34a" : "var(--text-secondary)";
+      }
+      if (retBadge) {
+        retBadge.textContent = `Retorno: ${retDone ? "Completado" : "Pendente"}`;
+        retBadge.style.background = retDone ? "rgba(34,197,94,0.16)" : "var(--bg-elevated)";
+        retBadge.style.color = retDone ? "#16a34a" : "var(--text-secondary)";
+      }
+    }
+  }
 
   const pickupWrap = el("prop-pickup-wrap");
   if (pickupWrap) {
@@ -593,16 +681,32 @@ function renderShipmentDetail() {
   const co = companySettings.company || {};
   const coAddr = [co.address, co.city].filter(Boolean).join(", ");
   const isRet = tipoKey === "recollida";
+  const isWithRet = tipoKey === "envio_con_recollida";
   const shAddr = [s.direccion, s.destino].filter(Boolean).join(", ");
 
-  el("route-origin-name").textContent = isRet ? (s.empresa || "Cliente") : (s.orixe || co.name || currentBranding.siteName);
-  el("route-origin-addr").textContent = isRet ? (shAddr || "—") : (s.orixe || coAddr || "—");
-  el("route-dest-name").textContent = isRet ? (co.name || currentBranding.siteName) : (s.empresa || "Destinatario");
-  el("route-dest-addr").textContent = isRet ? (coAddr || "—") : (shAddr || "—");
+  if (isRet) {
+    const recOrigName = s.orixe_empresa || (s.orixe ? s.orixe.split(" · ")[0] : "") || s.empresa || "Orixe da recollida";
+    const recOrigDetails = [s.orixe_contacto, s.orixe_direccion, s.orixe_destino, s.orixe_telefono].filter(Boolean).join(" · ") || s.orixe || shAddr || "—";
+    const recDestName = s.dest_empresa || co.name || s.empresa || currentBranding.siteName;
+    const recDestAddr = [s.dest_contacto, s.dest_direccion || co.address, s.dest_destino || co.city, s.dest_telefono || co.phone].filter(Boolean).join(" · ") || coAddr || shAddr || "—";
+    el("route-origin-name").textContent = recOrigName;
+    el("route-origin-addr").textContent = recOrigDetails;
+    el("route-dest-name").textContent = recDestName;
+    el("route-dest-addr").textContent = recDestAddr;
+  } else {
+    el("route-origin-name").textContent = s.orixe || co.name || currentBranding.siteName;
+    const retDestNote = (isWithRet && (s.dest_empresa || s.dest_direccion || s.dest_destino))
+      ? ` · Retorno a: ${s.dest_empresa || co.name || ""} (${[s.dest_direccion, s.dest_destino].filter(Boolean).join(", ")})`
+      : "";
+    el("route-origin-addr").textContent = `${s.orixe || coAddr || "—"}${retDestNote}`;
+    el("route-dest-name").textContent = s.empresa || "Destinatario";
+    el("route-dest-addr").textContent = shAddr || "—";
+  }
 
-  const street = String(s.direccion || "").split(/\nNotas:\s*/i)[0].replace(/\s+/g, " ").trim();
-  const locality = String(s.destino || "").replace(/\s+/g, " ").trim();
-  const queryParts = isRet ? [co.address, co.city].filter(Boolean) : [street, locality].filter(Boolean);
+  const street = String(isRet ? (s.dest_direccion || co.address || s.direccion || "") : (s.direccion || "")).split(/\nNotas:\s*/i)[0].replace(/\s+/g, " ").trim();
+  const locality = String(isRet ? (s.dest_destino || co.city || s.destino || "") : (s.destino || "")).replace(/\s+/g, " ").trim();
+  const retQuery = [street || co.address, locality || co.city].filter(Boolean);
+  const queryParts = isRet ? retQuery : [street, locality].filter(Boolean);
   const fullQuery = [...queryParts, "España"].join(", ");
   const encodedDest = encodeURIComponent(fullQuery);
 
@@ -707,6 +811,65 @@ async function loadActivity(shipmentId) {
   } catch {}
 }
 
+function defaultCompanyOrigin() {
+  const co = companySettings.company || {};
+  return co.name ? `${co.name}${co.city ? " - " + co.city : ""}` : "";
+}
+
+function prefillCollapsibleDestFromCompany(force = false) {
+  const co = companySettings.company || {};
+  const pairs = [
+    ["form-dest-empresa", co.name || ""],
+    ["form-dest-contacto", co.name || "Recepción"],
+    ["form-dest-destino", co.city || ""],
+    ["form-dest-telefono", co.phone || ""],
+    ["form-dest-mail", co.email || ""],
+    ["form-dest-direccion", co.address || ""]
+  ];
+  pairs.forEach(([fid, val]) => {
+    const f = el(fid);
+    if (f && (force || !f.value.trim())) f.value = val;
+  });
+}
+
+function syncModalForTipo(isInitialNew = false) {
+  const tipo = el("selTipo")?.value || "";
+  const tipoKey = normalizeTipo(tipo);
+  const isRet = tipoKey === "recollida";
+  const isWithRet = tipoKey === "envio_con_recollida";
+  const showDestPanel = isRet || isWithRet;
+
+  el("retorno-field-wrapper")?.classList.toggle("hidden", !isWithRet);
+  el("standard-party-fields")?.classList.toggle("hidden", isRet);
+  el("recollida-orixe-fields")?.classList.toggle("hidden", !isRet);
+  el("collapsible-dest-wrapper")?.classList.toggle("hidden", !showDestPanel);
+
+  if (el("selEmpresa")) el("selEmpresa").required = !isRet;
+  if (el("form-recipient")) el("form-recipient").required = !isRet;
+  if (el("form-orixe-empresa")) el("form-orixe-empresa").required = isRet;
+  if (el("form-orixe-contacto")) el("form-orixe-contacto").required = isRet;
+
+  const lblDestTitle = el("lbl-collapsible-dest-title");
+  if (lblDestTitle) {
+    lblDestTitle.textContent = isWithRet ? "Destino (Retorno)" : "Destino";
+  }
+
+  const lblAb = el("lbl-addressbook-search");
+  if (lblAb) {
+    lblAb.textContent = isRet
+      ? "Cargar orixe dende Libreta de Direccións"
+      : "Cargar destinatario dende Libreta de Direccións";
+  }
+
+  const isEdit = Boolean(el("form-shipment-id")?.value);
+  if (showDestPanel) {
+    prefillCollapsibleDestFromCompany(isInitialNew && !isEdit);
+  }
+  if (!isRet && el("form-origin") && !el("form-origin").value.trim()) {
+    el("form-origin").value = defaultCompanyOrigin();
+  }
+}
+
 // Shipment Modal (Create / Edit / Clone)
 function openShipmentModal(mode = "new", data = null) {
   const modal = el("modal-shipment");
@@ -718,6 +881,8 @@ function openShipmentModal(mode = "new", data = null) {
   el("form-shipment-id").value = "";
   el("inpAddressBookLoad").value = "";
   el("listAddressBook").classList.add("hidden");
+  el("dest-panel-body")?.classList.add("hidden");
+  if (el("dest-panel-arrow")) el("dest-panel-arrow").style.transform = "";
 
   const nextDay = new Date();
   nextDay.setDate(nextDay.getDate() + 1);
@@ -727,15 +892,25 @@ function openShipmentModal(mode = "new", data = null) {
     el("selCurier").value = companySettings.defaultCarrier;
   }
 
-  const co = companySettings.company || {};
-  el("form-origin").value = co.name ? `${co.name}${co.city ? " - " + co.city : ""}` : "";
+  el("form-origin").value = defaultCompanyOrigin();
 
   const userName = (currentUser?.full_name && currentUser.full_name.trim())
     ? currentUser.full_name.trim()
     : (currentUser?.username || "Sistema");
   if (el("form-solicitante")) el("form-solicitante").value = userName;
 
+  const co = companySettings.company || {};
+  const fillDestFromData = (d, asRecollida) => {
+    el("form-dest-empresa").value = d.dest_empresa || (asRecollida ? (d.empresa || co.name || "") : (co.name || ""));
+    el("form-dest-contacto").value = d.dest_contacto || (asRecollida ? (d.user_destino || co.name || "Recepción") : (co.name || "Recepción"));
+    el("form-dest-destino").value = d.dest_destino || (asRecollida ? (d.destino || co.city || "") : (co.city || ""));
+    el("form-dest-telefono").value = d.dest_telefono || (asRecollida ? (d.telefono || co.phone || "") : (co.phone || ""));
+    el("form-dest-mail").value = d.dest_mail || (asRecollida ? (d.mail || co.email || "") : (co.email || ""));
+    el("form-dest-direccion").value = d.dest_direccion || (asRecollida ? (d.direccion || co.address || "") : (co.address || ""));
+  };
+
   if (mode === "edit" && data) {
+    const isRetEdit = normalizeTipo(data.tipo) === "recollida";
     el("modal-shipment-title").textContent = `Editar Envío #${data.id}`;
     el("form-shipment-id").value = data.id;
     ensureSelectVal(el("selCurier"), data.curier);
@@ -756,19 +931,40 @@ function openShipmentModal(mode = "new", data = null) {
     el("form-destino").value = data.destino || "";
     el("form-address").value = data.direccion || "";
     el("form-notes").value = data.descricion || "";
+
+    el("form-orixe-empresa").value = data.orixe_empresa || (isRetEdit ? (data.orixe || "") : "");
+    el("form-orixe-contacto").value = data.orixe_contacto || "";
+    el("form-orixe-destino").value = data.orixe_destino || "";
+    el("form-orixe-telefono").value = data.orixe_telefono || "";
+    el("form-orixe-email").value = data.orixe_mail || "";
+    el("form-orixe-direccion").value = data.orixe_direccion || "";
+    fillDestFromData(data, isRetEdit);
+    syncModalForTipo(false);
   } else {
     el("modal-shipment-title").textContent = "Novo Envío";
     if (data) {
+      const isRetClone = normalizeTipo(data.tipo) === "recollida";
+      if (data.tipo) ensureSelectVal(el("selTipo"), data.tipo);
+      if (data.orixe) el("form-origin").value = data.orixe;
       if (data.empresa) ensureSelectVal(el("selEmpresa"), data.empresa);
       if (data.user_destino) el("form-recipient").value = data.user_destino;
       if (data.telefono) el("form-phone").value = data.telefono;
       if (data.mail) el("form-email").value = data.mail;
       if (data.destino) el("form-destino").value = data.destino;
       if (data.direccion) el("form-address").value = data.direccion;
+      if (data.orixe_empresa) el("form-orixe-empresa").value = data.orixe_empresa;
+      if (data.orixe_contacto) el("form-orixe-contacto").value = data.orixe_contacto;
+      if (data.orixe_destino) el("form-orixe-destino").value = data.orixe_destino;
+      if (data.orixe_telefono) el("form-orixe-telefono").value = data.orixe_telefono;
+      if (data.orixe_mail) el("form-orixe-email").value = data.orixe_mail;
+      if (data.orixe_direccion) el("form-orixe-direccion").value = data.orixe_direccion;
+      fillDestFromData(data, isRetClone);
+      syncModalForTipo(false);
+    } else {
+      syncModalForTipo(true);
     }
   }
 
-  el("retorno-field-wrapper")?.classList.toggle("hidden", el("selTipo").value !== "Envío con recollida");
   modal.classList.remove("hidden");
   modal.classList.add("flex");
 }
@@ -1022,7 +1218,7 @@ function getShipmentMapAddress(s) {
   const co = companySettings.company || {};
   const isRet = normalizeTipo(s.tipo) === "recollida";
   if (isRet) {
-    return [co.address, co.city].filter(Boolean).join(", ");
+    return [s.dest_direccion || co.address, s.dest_destino || co.city].filter(Boolean).join(", ");
   }
   const street = String(s.direccion || "").split(/\nNotas:\s*/i)[0].replace(/\s+/g, " ").trim();
   const locality = String(s.destino || "").replace(/\s+/g, " ").trim();
@@ -1465,7 +1661,7 @@ function renderReports() {
 
 function exportReportCSV() {
   const list = getFilteredReportShipments();
-  const headers = ["ID", "ID_Seguimento", "Data", "Empresa", "Destinatario", "Destino", "Enderezo", "Modalidade", "Curier", "Bultos", "Estado", "Solicitante"];
+  const headers = ["ID", "Expedicion", "Data", "Empresa", "Destinatario", "Destino", "Enderezo", "Modalidade", "Curier", "Bultos", "Estado", "Solicitante"];
   const rows = list.map((s) => [
     s.id,
     s.id_envio || "",
@@ -1542,7 +1738,7 @@ function printReportPDF() {
       </div>
       <table class="w-full text-left border-collapse text-xs">
         <thead><tr class="border-b-2 border-slate-900 bg-slate-100">
-          <th class="p-2 font-bold">ID Seguimento</th><th class="p-2 font-bold">Data</th><th class="p-2 font-bold">Empresa / Destinatario</th>
+          <th class="p-2 font-bold">Expedición</th><th class="p-2 font-bold">Data</th><th class="p-2 font-bold">Empresa / Destinatario</th>
           <th class="p-2 font-bold">Modalidade</th><th class="p-2 font-bold">Curier</th><th class="p-2 font-bold text-center">Bultos</th><th class="p-2 font-bold">Estado</th>
         </tr></thead>
         <tbody>${rowsHtml}</tbody>
@@ -1570,26 +1766,41 @@ async function dispatchShipmentEmail(sh) {
   const coAddr = [co.address, co.city].filter(Boolean).join(", ");
   const destAddr = [sh.direccion, sh.destino].filter(Boolean).join(", ");
   const isRet = tipoKey === "recollida";
+  const isWithRet = tipoKey === "envio_con_recollida";
+  const retOrigEmpresa = sh.orixe_empresa || (sh.orixe ? sh.orixe.split(" · ")[0] : "") || sh.empresa || "";
+  const retOrigAddr = [sh.orixe_direccion, sh.orixe_destino].filter(Boolean).join(", ") || sh.orixe || destAddr || "";
+  const retDestEmpresa = sh.dest_empresa || co.name || sh.empresa || "";
+  const retDestContacto = sh.dest_contacto || sh.user_destino || co.name || "Recepción Devolucións";
+  const retDestCity = sh.dest_destino || co.city || sh.destino || "";
+  const retDestDir = sh.dest_direccion || co.address || sh.direccion || "";
+  const retDestTel = sh.dest_telefono || co.phone || sh.telefono || "";
+  const retDestAddr = [retDestDir, retDestCity].filter(Boolean).join(", ") || coAddr || destAddr;
+
   const map = {
-    empresa: sh.empresa || "",
+    empresa: isRet ? retDestEmpresa : (sh.empresa || ""),
+    expedicion: sh.id_envio || "",
     id_seguimento: sh.id_envio || "",
     bultos: String(sh.unidades ?? 1),
-    telefono: sh.telefono || "",
-    mail: sh.mail || "",
-    direccion: sh.direccion || "",
-    usuario: sh.user_destino || "",
+    telefono: isRet ? retDestTel : (sh.telefono || ""),
+    mail: isRet ? (sh.orixe_mail || sh.mail || "") : (sh.mail || ""),
+    direccion: isRet ? retDestDir : (sh.direccion || ""),
+    usuario: isRet ? retDestContacto : (sh.user_destino || ""),
     curier: sh.curier || "",
     tipo: displayTipo(sh.tipo),
     data_solicitude: (sh.data_solicitude || "").slice(0, 10),
-    destino: sh.destino || "",
+    destino: isRet ? retDestCity : (sh.destino || ""),
     referencia: `#${sh.id}`,
-    codigo: sh.id_envio || "Pendente",
+    codigo: sh.id_envio || "Pdt. Expedición",
     operador: sh.curier || "",
-    orixe_nome: isRet ? (sh.empresa || "") : (co.name || currentBranding.siteName),
-    orixe_direccion: isRet ? destAddr : (sh.orixe || coAddr),
-    destino_nome: isRet ? (co.name || currentBranding.siteName) : (sh.empresa || ""),
-    destino_contacto: isRet ? "Recepción Devolucións" : (sh.user_destino || ""),
-    destino_direccion: isRet ? coAddr : destAddr,
+    orixe_nome: isRet ? retOrigEmpresa : (co.name || currentBranding.siteName),
+    orixe_direccion: isRet ? retOrigAddr : (sh.orixe || coAddr),
+    destino_nome: isRet ? (retDestEmpresa || currentBranding.siteName) : (sh.empresa || ""),
+    destino_contacto: isRet ? retDestContacto : (sh.user_destino || ""),
+    destino_direccion: isRet ? retDestAddr : destAddr,
+    retorno_destino_nome: retDestEmpresa,
+    retorno_destino_contacto: retDestContacto,
+    retorno_destino_direccion: retDestAddr,
+    retorno_destino_telefono: retDestTel,
     tramitado_por: sh.solicitante || "",
     observacions: sh.descricion || "",
     descricion: sh.descricion || ""
@@ -1599,16 +1810,35 @@ async function dispatchShipmentEmail(sh) {
     .replace(/\{\{([a-z0-9_]+)\}\}/gi, (m, k) => map[k.toLowerCase()] ?? m)
     .replace(/\{([a-z0-9_]+)\}/gi, (m, k) => map[k.toLowerCase()] ?? m);
 
-  const summary = [
-    ["Empresa", sh.empresa], ["ID", sh.id_envio], ["Destinatario", sh.user_destino],
-    ["Destino", sh.destino], ["Dirección", sh.direccion], ["Tlf", sh.telefono],
+  const summary = isRet ? [
+    ["Orixe Empresa", retOrigEmpresa],
+    ["Orixe Contacto", sh.orixe_contacto],
+    ["Orixe Enderezo", retOrigAddr],
+    ["Orixe Tlf", sh.orixe_telefono],
+    ["Expedición", sh.id_envio],
+    ["Destino Empresa", retDestEmpresa],
+    ["Destino Receptor", retDestContacto],
+    ["Destino Enderezo", retDestAddr],
+    ["Destino Tlf", retDestTel],
+    ["Tipo", displayTipo(sh.tipo)], ["Curier", sh.curier], ["Bultos", sh.unidades],
+    ["Observacións", sh.descricion]
+  ].filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join("\n") : [
+    ["Empresa", sh.empresa],
+    ["Expedición", sh.id_envio],
+    ["Destinatario", sh.user_destino],
+    ["Destino", sh.destino],
+    ["Dirección", sh.direccion],
+    ["Tlf", sh.telefono],
+    ...(isWithRet ? [["Destino Retorno", `${retDestEmpresa} — ${retDestAddr}`]] : []),
     ["Tipo", displayTipo(sh.tipo)], ["Curier", sh.curier], ["Bultos", sh.unidades],
     ["Observacións", sh.descricion]
   ].filter((x) => x[1]).map((x) => `${x[0]}: ${x[1]}`).join("\n");
 
   body = body ? `${body}\n\n${summary}` : summary;
-  const to = sh.mail && sh.mail.includes("@") ? sh.mail : "";
-  const cc = co.email ? `&cc=${encodeURIComponent(co.email)}` : "";
+  const toCandidate = isRet ? (sh.orixe_mail || sh.mail) : sh.mail;
+  const to = toCandidate && toCandidate.includes("@") ? toCandidate : "";
+  const ccMail = (isRet || isWithRet) ? (sh.dest_mail || co.email) : co.email;
+  const cc = (ccMail && ccMail !== to) ? `&cc=${encodeURIComponent(ccMail)}` : "";
   const subject = `[${sh.curier}] ${displayTipo(sh.tipo)} — ${sh.id_envio || "#" + sh.id}`;
   location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}${cc}&body=${encodeURIComponent(body)}`;
 }
@@ -1650,13 +1880,26 @@ function setupAddressBookAutocomplete() {
     list.querySelectorAll(".obs-autocomplete-item").forEach((item) => {
       item.addEventListener("click", () => {
         const a = matches[Number(item.dataset.idx)];
-        el("form-recipient").value = a.delegado || a.destinatario_habitual || "";
-        el("form-phone").value = a.telefono || a.mobil || "";
-        el("form-address").value = a.direccion || "";
-        el("form-destino").value = a.poboacion || "";
-        inp.value = a.empresa || a.delegado || "";
-        list.classList.add("hidden");
-        showToast(`Datos cubertos desde ${a.empresa || "Libreta"}`);
+        const isRet = normalizeTipo(el("selTipo")?.value) === "recollida";
+        if (isRet) {
+          el("form-orixe-empresa").value = a.empresa || a.delegado || "";
+          el("form-orixe-contacto").value = a.delegado || a.destinatario_habitual || "";
+          el("form-orixe-destino").value = a.poboacion || "";
+          el("form-orixe-telefono").value = a.telefono || a.mobil || "";
+          el("form-orixe-email").value = a.mail || a.email || "";
+          el("form-orixe-direccion").value = a.direccion || "";
+          inp.value = a.empresa || a.delegado || "";
+          list.classList.add("hidden");
+          showToast(`Orixe cuberta desde ${a.empresa || "Libreta"}`);
+        } else {
+          el("form-recipient").value = a.delegado || a.destinatario_habitual || "";
+          el("form-phone").value = a.telefono || a.mobil || "";
+          el("form-address").value = a.direccion || "";
+          el("form-destino").value = a.poboacion || "";
+          inp.value = a.empresa || a.delegado || "";
+          list.classList.add("hidden");
+          showToast(`Datos cubertos desde ${a.empresa || "Libreta"}`);
+        }
       });
     });
 
@@ -1861,7 +2104,14 @@ function wireEvents() {
   el("btn-close-shipment-modal")?.addEventListener("click", closeShipmentModal);
   el("btn-cancel-shipment")?.addEventListener("click", closeShipmentModal);
   el("selTipo")?.addEventListener("change", () => {
-    el("retorno-field-wrapper")?.classList.toggle("hidden", el("selTipo").value !== "Envío con recollida");
+    syncModalForTipo(false);
+  });
+  el("btn-toggle-dest-panel")?.addEventListener("click", () => {
+    const body = el("dest-panel-body");
+    const arrow = el("dest-panel-arrow");
+    if (!body) return;
+    const isHidden = body.classList.toggle("hidden");
+    if (arrow) arrow.style.transform = isHidden ? "" : "rotate(90deg)";
   });
 
   el("shipment-form")?.addEventListener("submit", async (e) => {
@@ -1881,10 +2131,31 @@ function wireEvents() {
       }
     }
 
+    const tipo = el("selTipo").value;
+    const tipoKey = normalizeTipo(tipo);
+    const isRet = tipoKey === "recollida";
+    const isWithRet = tipoKey === "envio_con_recollida";
+    const co = companySettings.company || {};
+    const solicitante = el("form-solicitante")?.value.trim() || ((currentUser?.full_name && currentUser.full_name.trim()) ? currentUser.full_name.trim() : (currentUser?.username || "Sistema"));
+
+    const dest_empresa = el("form-dest-empresa")?.value.trim() || "";
+    const dest_contacto = el("form-dest-contacto")?.value.trim() || "";
+    const dest_destino = el("form-dest-destino")?.value.trim() || "";
+    const dest_telefono = el("form-dest-telefono")?.value.trim() || "";
+    const dest_mail = el("form-dest-mail")?.value.trim() || "";
+    const dest_direccion = el("form-dest-direccion")?.value.trim() || "";
+
+    const orixe_empresa = el("form-orixe-empresa")?.value.trim() || "";
+    const orixe_contacto = el("form-orixe-contacto")?.value.trim() || "";
+    const orixe_destino = el("form-orixe-destino")?.value.trim() || "";
+    const orixe_telefono = el("form-orixe-telefono")?.value.trim() || "";
+    const orixe_mail = el("form-orixe-email")?.value.trim() || "";
+    const orixe_direccion = el("form-orixe-direccion")?.value.trim() || "";
+
     const payload = {
       curier: el("selCurier").value,
-      tipo: el("selTipo").value,
-      id_envio: el("form-tracking").value.trim() || "Pdt. ID Seguimento",
+      tipo,
+      id_envio: el("form-tracking").value.trim() || "Pdt. Expedición",
       cod_recollida: el("form-cod-recollida").value.trim(),
       id_retorno: el("form-id-retorno").value.trim(),
       estado: el("selEstado").value,
@@ -1892,15 +2163,29 @@ function wireEvents() {
       unidades,
       has_batteries,
       battery_bultos,
-      empresa: el("selEmpresa").value,
-      solicitante: el("form-solicitante")?.value.trim() || ((currentUser?.full_name && currentUser.full_name.trim()) ? currentUser.full_name.trim() : (currentUser?.username || "Sistema")),
-      user_destino: el("form-recipient").value.trim(),
-      orixe: el("form-origin").value.trim(),
-      telefono: el("form-phone").value.trim(),
-      mail: el("form-email").value.trim(),
-      destino: el("form-destino").value.trim(),
-      direccion: el("form-address").value.trim(),
-      descricion: el("form-notes").value.trim()
+      solicitante,
+      empresa: isRet ? (dest_empresa || co.name || orixe_empresa) : el("selEmpresa").value,
+      user_destino: isRet ? (dest_contacto || dest_empresa || co.name || "Recepción") : el("form-recipient").value.trim(),
+      orixe: isRet
+        ? [orixe_empresa, orixe_direccion, orixe_destino, orixe_contacto, orixe_telefono].filter(Boolean).join(" · ")
+        : el("form-origin").value.trim(),
+      telefono: isRet ? (dest_telefono || co.phone || "") : el("form-phone").value.trim(),
+      mail: isRet ? (dest_mail || co.email || "") : el("form-email").value.trim(),
+      destino: isRet ? (dest_destino || co.city || "") : el("form-destino").value.trim(),
+      direccion: isRet ? (dest_direccion || co.address || "") : el("form-address").value.trim(),
+      descricion: el("form-notes").value.trim(),
+      orixe_empresa: isRet ? orixe_empresa : "",
+      orixe_contacto: isRet ? orixe_contacto : "",
+      orixe_destino: isRet ? orixe_destino : "",
+      orixe_telefono: isRet ? orixe_telefono : "",
+      orixe_mail: isRet ? orixe_mail : "",
+      orixe_direccion: isRet ? orixe_direccion : "",
+      dest_empresa: (isRet || isWithRet) ? dest_empresa : "",
+      dest_contacto: (isRet || isWithRet) ? dest_contacto : "",
+      dest_destino: (isRet || isWithRet) ? dest_destino : "",
+      dest_telefono: (isRet || isWithRet) ? dest_telefono : "",
+      dest_mail: (isRet || isWithRet) ? dest_mail : "",
+      dest_direccion: (isRet || isWithRet) ? dest_direccion : ""
     };
 
     try {
@@ -1924,21 +2209,15 @@ function wireEvents() {
     el("actions-dropdown-menu")?.classList.toggle("hidden");
   });
 
+  el("prop-tracking")?.addEventListener("click", () => {
+    const s = findShipmentById(selectedShipmentId);
+    if (s) openTrackingForShipment(s);
+  });
+
   el("act-track-external")?.addEventListener("click", () => {
     el("actions-dropdown-menu")?.classList.add("hidden");
     const s = findShipmentById(selectedShipmentId);
-    if (!s) return;
-    const tid = s.id_envio || "";
-    if (String(s.curier || "").toUpperCase() === "NACEX") {
-      if (tid.includes("/")) {
-        const [ag, al] = tid.split("/");
-        window.open(`https://www.nacex.es/seguimientoDetalle.do?agencia_origen=${encodeURIComponent(ag)}&numero_albaran=${encodeURIComponent(al)}`, "_blank", "noopener");
-      } else {
-        window.open(`https://www.nacex.es/seguimientoDetalle.do?agencia_origen=&numero_albaran=${encodeURIComponent(tid)}`, "_blank", "noopener");
-      }
-    } else {
-      window.open(`https://www.17track.net/es#nums=${encodeURIComponent(tid)}`, "_blank", "noopener");
-    }
+    if (s) openTrackingForShipment(s);
   });
 
   el("act-sync-nacex")?.addEventListener("click", async () => {
@@ -1973,12 +2252,26 @@ function wireEvents() {
     const s = findShipmentById(selectedShipmentId);
     if (!s) return;
     openShipmentModal("new", {
+      tipo: s.tipo,
+      orixe: s.orixe,
       empresa: s.empresa,
       user_destino: s.user_destino,
       telefono: s.telefono,
       mail: s.mail,
       destino: s.destino,
-      direccion: s.direccion
+      direccion: s.direccion,
+      orixe_empresa: s.orixe_empresa,
+      orixe_contacto: s.orixe_contacto,
+      orixe_destino: s.orixe_destino,
+      orixe_telefono: s.orixe_telefono,
+      orixe_mail: s.orixe_mail,
+      orixe_direccion: s.orixe_direccion,
+      dest_empresa: s.dest_empresa,
+      dest_contacto: s.dest_contacto,
+      dest_destino: s.dest_destino,
+      dest_telefono: s.dest_telefono,
+      dest_mail: s.dest_mail,
+      dest_direccion: s.dest_direccion
     });
   });
 
@@ -2005,9 +2298,45 @@ function wireEvents() {
     }
   });
 
+  const closeCompleteReturn = () => {
+    const m = el("modal-complete-return");
+    if (!m) return;
+    m.classList.add("hidden");
+    m.classList.remove("flex");
+  };
+  el("btn-close-complete-return")?.addEventListener("click", closeCompleteReturn);
+  el("btn-cancel-complete-return")?.addEventListener("click", closeCompleteReturn);
+
+  async function submitReturnStep(step) {
+    const m = el("modal-complete-return");
+    const id = Number(m?.dataset.shipmentId || selectedShipmentId);
+    if (!id) return;
+    try {
+      const r = await api(`/api/shipments/${id}/complete-step`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ step })
+      });
+      closeCompleteReturn();
+      await refreshShipments();
+      const legLabel = step === "envio" ? "Envío" : "Retorno";
+      showToast(r.archived
+        ? `${legLabel} completado · Envío #${id} completado e arquivado`
+        : `${legLabel} marcado como completado (pendente o outro tramo para arquivar)`);
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+  el("btn-complete-step-envio")?.addEventListener("click", () => submitReturnStep("envio"));
+  el("btn-complete-step-retorno")?.addEventListener("click", () => submitReturnStep("retorno"));
+
   el("btn-complete-shipment")?.addEventListener("click", async () => {
     const s = findShipmentById(selectedShipmentId);
     if (!s) return;
+    if (normalizeTipo(s.tipo) === "envio_con_recollida") {
+      openCompleteReturnModal(s);
+      return;
+    }
     if (!(await confirmDialog("Completar envío", `Confirmas que o envío #${s.id} (${s.empresa}) foi entregado e arquivarase?`, { okText: "Completar" }))) return;
     try {
       await api(`/api/shipments/${s.id}`, {

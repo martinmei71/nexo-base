@@ -105,6 +105,20 @@ CREATE TABLE IF NOT EXISTS sessions (
   ensureColumn("shipments", "cod_recollida", "cod_recollida TEXT");
   ensureColumn("shipments", "has_batteries", "has_batteries INTEGER NOT NULL DEFAULT 0");
   ensureColumn("shipments", "battery_bultos", "battery_bultos INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("shipments", "envio_completado", "envio_completado INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("shipments", "retorno_completado", "retorno_completado INTEGER NOT NULL DEFAULT 0");
+  ensureColumn("shipments", "orixe_empresa", "orixe_empresa TEXT");
+  ensureColumn("shipments", "orixe_contacto", "orixe_contacto TEXT");
+  ensureColumn("shipments", "orixe_destino", "orixe_destino TEXT");
+  ensureColumn("shipments", "orixe_telefono", "orixe_telefono TEXT");
+  ensureColumn("shipments", "orixe_mail", "orixe_mail TEXT");
+  ensureColumn("shipments", "orixe_direccion", "orixe_direccion TEXT");
+  ensureColumn("shipments", "dest_empresa", "dest_empresa TEXT");
+  ensureColumn("shipments", "dest_contacto", "dest_contacto TEXT");
+  ensureColumn("shipments", "dest_destino", "dest_destino TEXT");
+  ensureColumn("shipments", "dest_telefono", "dest_telefono TEXT");
+  ensureColumn("shipments", "dest_mail", "dest_mail TEXT");
+  ensureColumn("shipments", "dest_direccion", "dest_direccion TEXT");
   ensureColumn("options", "sort_order", "sort_order INTEGER NOT NULL DEFAULT 0");
   ensureColumn("users", "full_name", "full_name TEXT");
   ensureColumn("users", "theme", "theme TEXT DEFAULT 'auto'");
@@ -1323,6 +1337,9 @@ app.get("/api/shipments", (req, res) => {
            data_solicitude, data_estimada_entrega, orixe, destino, telefono, mail,
            direccion, empresa, unidades, descricion, is_archived, archived_at,
            created_at, updated_at, cod_recollida, has_batteries, battery_bultos,
+           envio_completado, retorno_completado,
+           orixe_empresa, orixe_contacto, orixe_destino, orixe_telefono, orixe_mail, orixe_direccion,
+           dest_empresa, dest_contacto, dest_destino, dest_telefono, dest_mail, dest_direccion,
            (SELECT COUNT(*) FROM shipment_comments c WHERE c.shipment_id = shipments.id) AS comment_count
     FROM shipments
     ${where}
@@ -1364,11 +1381,15 @@ app.post("/api/shipments", (req, res) => {
     INSERT INTO shipments (
       user_destino, curier, id_envio, id_retorno, solicitante, tipo, estado,
       data_solicitude, data_estimada_entrega, orixe, destino, telefono, mail,
-      direccion, empresa, unidades, descricion, is_archived, archived_at, updated_at, cod_recollida, has_batteries, battery_bultos
+      direccion, empresa, unidades, descricion, is_archived, archived_at, updated_at, cod_recollida, has_batteries, battery_bultos,
+      orixe_empresa, orixe_contacto, orixe_destino, orixe_telefono, orixe_mail, orixe_direccion,
+      dest_empresa, dest_contacto, dest_destino, dest_telefono, dest_mail, dest_direccion
     ) VALUES (
       @user_destino, @curier, @id_envio, @id_retorno, @solicitante, @tipo, @estado,
       @data_solicitude, @data_estimada_entrega, @orixe, @destino, @telefono, @mail,
-      @direccion, @empresa, @unidades, @descricion, @is_archived, @archived_at, @updated_at, @cod_recollida, @has_batteries, @battery_bultos
+      @direccion, @empresa, @unidades, @descricion, @is_archived, @archived_at, @updated_at, @cod_recollida, @has_batteries, @battery_bultos,
+      @orixe_empresa, @orixe_contacto, @orixe_destino, @orixe_telefono, @orixe_mail, @orixe_direccion,
+      @dest_empresa, @dest_contacto, @dest_destino, @dest_telefono, @dest_mail, @dest_direccion
     )
   `);
 
@@ -1376,7 +1397,7 @@ app.post("/api/shipments", (req, res) => {
   const info = stmt.run({
     user_destino: String(b.user_destino).trim(),
     curier: String(b.curier).trim(),
-    id_envio: String(b.id_envio).trim(),
+    id_envio: (b.id_envio ?? "").toString().trim() || "Pdt. Expedición",
     id_retorno: (b.id_retorno ?? "").toString().trim() || null,
     solicitante: String(b.solicitante).trim(),
     tipo: String(b.tipo).trim(),
@@ -1396,7 +1417,19 @@ app.post("/api/shipments", (req, res) => {
     updated_at: nowISO(),
     cod_recollida: (b.cod_recollida ?? "").toString().trim() || null,
     has_batteries: (b.has_batteries !== undefined) ? (b.has_batteries ? 1 : 0) : 0,
-    battery_bultos: (b.battery_bultos !== undefined) ? (Number(b.battery_bultos) || 0) : 0
+    battery_bultos: (b.battery_bultos !== undefined) ? (Number(b.battery_bultos) || 0) : 0,
+    orixe_empresa: (b.orixe_empresa ?? "").toString().trim() || null,
+    orixe_contacto: (b.orixe_contacto ?? "").toString().trim() || null,
+    orixe_destino: (b.orixe_destino ?? "").toString().trim() || null,
+    orixe_telefono: (b.orixe_telefono ?? "").toString().trim() || null,
+    orixe_mail: (b.orixe_mail ?? "").toString().trim() || null,
+    orixe_direccion: (b.orixe_direccion ?? "").toString().trim() || null,
+    dest_empresa: (b.dest_empresa ?? "").toString().trim() || null,
+    dest_contacto: (b.dest_contacto ?? "").toString().trim() || null,
+    dest_destino: (b.dest_destino ?? "").toString().trim() || null,
+    dest_telefono: (b.dest_telefono ?? "").toString().trim() || null,
+    dest_mail: (b.dest_mail ?? "").toString().trim() || null,
+    dest_direccion: (b.dest_direccion ?? "").toString().trim() || null
   });
 
   const actor = req.user?.full_name || req.user?.username || String(b.solicitante || "Sistema").trim();
@@ -1429,7 +1462,7 @@ app.put("/api/shipments/:id", (req, res) => {
     ...b,
     user_destino: (b.user_destino !== undefined) ? String(b.user_destino).trim() : existing.user_destino,
     curier: (b.curier !== undefined) ? String(b.curier).trim() : existing.curier,
-    id_envio: (b.id_envio !== undefined) ? String(b.id_envio).trim() : existing.id_envio,
+    id_envio: (b.id_envio !== undefined) ? (String(b.id_envio).trim() || "Pdt. Expedición") : existing.id_envio,
     id_retorno: (b.id_retorno !== undefined) ? ((b.id_retorno ?? "").toString().trim() || null) : existing.id_retorno,
     solicitante: (b.solicitante !== undefined) ? String(b.solicitante).trim() : existing.solicitante,
     tipo: (b.tipo !== undefined) ? String(b.tipo).trim() : existing.tipo,
@@ -1448,6 +1481,18 @@ app.put("/api/shipments/:id", (req, res) => {
     archived_at: shouldArchive ? nowISO() : existing.archived_at,
     has_batteries: (b.has_batteries !== undefined) ? (b.has_batteries ? 1 : 0) : existing.has_batteries,
     battery_bultos: (b.battery_bultos !== undefined) ? (Number(b.battery_bultos) || 0) : existing.battery_bultos,
+    orixe_empresa: (b.orixe_empresa !== undefined) ? ((b.orixe_empresa ?? "").toString().trim() || null) : existing.orixe_empresa,
+    orixe_contacto: (b.orixe_contacto !== undefined) ? ((b.orixe_contacto ?? "").toString().trim() || null) : existing.orixe_contacto,
+    orixe_destino: (b.orixe_destino !== undefined) ? ((b.orixe_destino ?? "").toString().trim() || null) : existing.orixe_destino,
+    orixe_telefono: (b.orixe_telefono !== undefined) ? ((b.orixe_telefono ?? "").toString().trim() || null) : existing.orixe_telefono,
+    orixe_mail: (b.orixe_mail !== undefined) ? ((b.orixe_mail ?? "").toString().trim() || null) : existing.orixe_mail,
+    orixe_direccion: (b.orixe_direccion !== undefined) ? ((b.orixe_direccion ?? "").toString().trim() || null) : existing.orixe_direccion,
+    dest_empresa: (b.dest_empresa !== undefined) ? ((b.dest_empresa ?? "").toString().trim() || null) : existing.dest_empresa,
+    dest_contacto: (b.dest_contacto !== undefined) ? ((b.dest_contacto ?? "").toString().trim() || null) : existing.dest_contacto,
+    dest_destino: (b.dest_destino !== undefined) ? ((b.dest_destino ?? "").toString().trim() || null) : existing.dest_destino,
+    dest_telefono: (b.dest_telefono !== undefined) ? ((b.dest_telefono ?? "").toString().trim() || null) : existing.dest_telefono,
+    dest_mail: (b.dest_mail !== undefined) ? ((b.dest_mail ?? "").toString().trim() || null) : existing.dest_mail,
+    dest_direccion: (b.dest_direccion !== undefined) ? ((b.dest_direccion ?? "").toString().trim() || null) : existing.dest_direccion,
     updated_at: nowISO()
   };
 
@@ -1474,6 +1519,18 @@ app.put("/api/shipments/:id", (req, res) => {
       battery_bultos=@battery_bultos,
       is_archived=@is_archived,
       archived_at=@archived_at,
+      orixe_empresa=@orixe_empresa,
+      orixe_contacto=@orixe_contacto,
+      orixe_destino=@orixe_destino,
+      orixe_telefono=@orixe_telefono,
+      orixe_mail=@orixe_mail,
+      orixe_direccion=@orixe_direccion,
+      dest_empresa=@dest_empresa,
+      dest_contacto=@dest_contacto,
+      dest_destino=@dest_destino,
+      dest_telefono=@dest_telefono,
+      dest_mail=@dest_mail,
+      dest_direccion=@dest_direccion,
       updated_at=@updated_at
     WHERE id=@id
   `);
@@ -1500,9 +1557,49 @@ app.post("/api/shipments/:id/archive", (req, res) => {
   res.json({ ok: true });
 });
 
+app.post("/api/shipments/:id/complete-step", (req, res) => {
+  const id = Number(req.params.id);
+  const existing = db.prepare("SELECT * FROM shipments WHERE id=?").get(id);
+  if (!existing) return res.status(404).json({ error: "Non atopado" });
+
+  const step = String(req.body?.step || "").toLowerCase();
+  if (step !== "envio" && step !== "retorno") {
+    return res.status(400).json({ error: "step debe ser 'envio' ou 'retorno'" });
+  }
+
+  let envioDone = Number(existing.envio_completado) ? 1 : 0;
+  let retornoDone = Number(existing.retorno_completado) ? 1 : 0;
+  if (step === "envio") envioDone = 1;
+  if (step === "retorno") retornoDone = 1;
+
+  const bothDone = envioDone === 1 && retornoDone === 1;
+  const now = nowISO();
+  const nextEstado = bothDone ? "Entregado" : existing.estado;
+
+  db.prepare(`
+    UPDATE shipments
+       SET envio_completado = ?,
+           retorno_completado = ?,
+           estado = ?,
+           is_archived = ?,
+           archived_at = ?,
+           updated_at = ?
+     WHERE id = ?
+  `).run(envioDone, retornoDone, nextEstado, bothDone ? 1 : 0, bothDone ? now : null, now, id);
+
+  const actor = req.user?.full_name || req.user?.username || "Sistema";
+  if (bothDone) {
+    addShipmentHistory(id, `${step === "envio" ? "Envío" : "Retorno"} completado (ambos completados e arquivado)`, actor);
+  } else {
+    addShipmentHistory(id, `${step === "envio" ? "Envío" : "Retorno"} marcado como completado`, actor);
+  }
+
+  res.json({ ok: true, envio_completado: envioDone, retorno_completado: retornoDone, archived: bothDone });
+});
+
 app.post("/api/shipments/:id/restore", (req, res) => {
   const id = req.params.id;
-  const info = db.prepare("UPDATE shipments SET is_archived=0, archived_at=NULL, updated_at=? WHERE id=?")
+  const info = db.prepare("UPDATE shipments SET is_archived=0, archived_at=NULL, envio_completado=0, retorno_completado=0, updated_at=? WHERE id=?")
     .run(nowISO(), id);
   if (info.changes === 0) return res.status(404).json({ error: "Non atopado" });
   const actor = req.user?.full_name || req.user?.username || "Sistema";
@@ -1677,7 +1774,7 @@ app.get("/api/shipments/export/csv", (req, res) => {
   `).all(params);
 
   const outRows = rows.map(r => ({
-    "ID Seguimento": `${r.id_envio || ""}${r.id_retorno ? " " + r.id_retorno : ""}`.trim(),
+    "Expedición": `${r.id_envio || ""}${r.id_retorno ? " " + r.id_retorno : ""}`.trim(),
     "ID Envio": r.id_envio || "",
     "ID Retorno": r.id_retorno || "",
     "Cod. Recollida": r.cod_recollida || "",
@@ -1737,7 +1834,7 @@ app.get("/api/shipments/export/xls", (req, res) => {
     .replace(/\"/g, "&quot;");
 
   const header = [
-    "ID", "ID Seguimento", "Empresa", "Usuario destino", "Estado", "Curier", "Tipo",
+    "ID", "Expedición", "Empresa", "Usuario destino", "Estado", "Curier", "Tipo",
     "Data solicitude", "Data entrega", "Dirección", "Teléfono", "Mail",
     "Solicitante", "Orixe", "Destino", "Bultos", "Cod. Recollida", "Arquivado", "Data arquivo",
     "Creado", "Actualizado"
@@ -1847,9 +1944,9 @@ app.post("/api/shipments/import/csv", (req, res) => {
       let id_envio = String(idEnvio || "").trim();
       let id_retorno = String(idRetorno || "").trim();
 
-      // Se vén só "ID Seguimento", tentamos separar: "<envio> <retorno>"
+      // Se vén só "Expedición" / "ID Seguimento", tentamos separar: "<envio> <retorno>"
       if (!id_envio) {
-        const seg = pick(row, "ID Seguimento");
+        const seg = pick(row, "Expedición") || pick(row, "Expedicion") || pick(row, "ID Seguimento");
         if (seg) {
           const parts = String(seg).trim().split(/\s+/);
           id_envio = parts[0] || "";
@@ -1943,6 +2040,15 @@ async function renderLabelToPDF(doc, shipment, idx) {
   doc.rect(x, y, cellW, 7).fill(accent);
   if (idx % cols === 1) doc.moveTo(x, y + 12).lineTo(x, cellH - 12).dash(4, { space: 4 }).strokeColor("#aeb5b7").stroke().undash();
   const brandName = getBranding().siteName;
+  const co = getCompanySettings().company || {};
+  const isRecollida = String(shipment.tipo || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim() === "recollida";
+  const lblEmpresa = isRecollida ? (shipment.dest_empresa || co.name || shipment.empresa) : shipment.empresa;
+  const lblDestino = isRecollida ? (shipment.dest_destino || co.city || shipment.destino) : shipment.destino;
+  const lblPhone = isRecollida ? (shipment.dest_telefono || co.phone || shipment.telefono) : shipment.telefono;
+  const lblDireccion = isRecollida ? (shipment.dest_direccion || co.address || shipment.direccion) : shipment.direccion;
+  const lblRecipient = isRecollida ? (shipment.dest_contacto || shipment.user_destino || co.name || "Recepción") : (shipment.user_destino || "—");
+  const recOriginSummary = [shipment.orixe_empresa, shipment.orixe_contacto, shipment.orixe_direccion, shipment.orixe_destino, shipment.orixe_telefono].filter(Boolean).join(" · ") || shipment.orixe;
+
   doc.fillColor(ink).font("Helvetica-Bold").fontSize(18).text(brandName, x + pad, y + 29);
   doc.font("Helvetica-Bold").fontSize(10).fillColor(ink)
     .rect(x + cellW - pad - 110, y + 26, 110, 25).fill(accent);
@@ -1953,12 +2059,12 @@ async function renderLabelToPDF(doc, shipment, idx) {
   const qrSize = 76;
   const qrX = x + cellW - pad - qrSize;
   doc.fillColor(ink).font("Helvetica-Bold").fontSize(24)
-    .text(shipment.user_destino || "—", x + pad, cy, { width: contentW - qrSize - 16, height: 64, ellipsis: true });
+    .text(lblRecipient, x + pad, cy, { width: contentW - qrSize - 16, height: 64, ellipsis: true });
   cy += 78;
-  doc.fillColor(muted).font("Helvetica-Bold").fontSize(8).text("ID DE SEGUIMENTO", x + pad, cy);
+  doc.fillColor(muted).font("Helvetica-Bold").fontSize(8).text("EXPEDICIÓN", x + pad, cy);
   cy += 13;
   doc.fillColor(ink).font("Courier-Bold").fontSize(19)
-    .text(shipment.id_envio || "PENDENTE", x + pad, cy, { width: contentW, height: 28, ellipsis: true });
+    .text(shipment.id_envio || "PDT. EXPEDICIÓN", x + pad, cy, { width: contentW, height: 28, ellipsis: true });
   cy += 38;
   doc.moveTo(x + pad, cy).lineTo(x + cellW - pad, cy).lineWidth(2).strokeColor(accent).stroke();
   cy += 24;
@@ -1973,20 +2079,27 @@ async function renderLabelToPDF(doc, shipment, idx) {
   const gap = 9;
   const colW = (contentW - gap) / 2;
   let boxY = cy;
-  drawInfoBox("EMPRESA", shipment.empresa, x + pad, boxY, colW, 54);
-  drawInfoBox("DESTINO", shipment.destino, x + pad + colW + gap, boxY, colW, 54);
-  boxY += 63;
-  drawInfoBox("TELÉFONO", shipment.telefono, x + pad, boxY, colW, 54);
-  drawInfoBox("CURIER · TIPO", [shipment.curier, displayTipo(shipment.tipo)].filter(Boolean).join(" · "), x + pad + colW + gap, boxY, colW, 54);
-  boxY += 63;
-  drawInfoBox("DIRECCIÓN", shipment.direccion, x + pad, boxY, contentW, 64);
-  boxY += 73;
+  drawInfoBox("EMPRESA", lblEmpresa, x + pad, boxY, colW, 52);
+  drawInfoBox("DESTINO", lblDestino, x + pad + colW + gap, boxY, colW, 52);
+  boxY += 60;
+  drawInfoBox("TELÉFONO", lblPhone, x + pad, boxY, colW, 52);
+  drawInfoBox("CURIER · TIPO", [shipment.curier, displayTipo(shipment.tipo)].filter(Boolean).join(" · "), x + pad + colW + gap, boxY, colW, 52);
+  boxY += 60;
+  if (isRecollida && recOriginSummary) {
+    drawInfoBox("ORIXE (RECOLLIDA)", recOriginSummary, x + pad, boxY, contentW, 44);
+    boxY += 51;
+    drawInfoBox("DIRECCIÓN DESTINO", lblDireccion, x + pad, boxY, contentW, 44);
+    boxY += 51;
+  } else {
+    drawInfoBox("DIRECCIÓN", lblDireccion, x + pad, boxY, contentW, 56);
+    boxY += 64;
+  }
   if (shipment.cod_recollida) {
-    drawInfoBox("CÓDIGO DE RECOLLIDA", shipment.cod_recollida, x + pad, boxY, contentW, 46);
-    boxY += 54;
+    drawInfoBox("CÓDIGO DE RECOLLIDA", shipment.cod_recollida, x + pad, boxY, contentW, 40);
+    boxY += 47;
   }
   if (shipment.descricion) {
-    drawInfoBox("OBSERVACIÓNS", shipment.descricion, x + pad, boxY, contentW, 46);
+    drawInfoBox("OBSERVACIÓNS", shipment.descricion, x + pad, boxY, contentW, 40);
   }
 
   const footerY = cellH - 64;

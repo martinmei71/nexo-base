@@ -78,41 +78,87 @@ function displayTipo(tipo) {
 function applyTemplate(tpl, sh, co) {
   const tipoKey = normalizeTipo(sh.tipo);
   const isRet = tipoKey === "recollida";
+  const isWithRet = tipoKey === "envio_con_recollida";
   const coAddr = [co.address, co.city].filter(Boolean).join(", ");
   const destAddr = [sh.direccion, sh.destino].filter(Boolean).join(", ");
+  const retOrigEmpresa = sh.orixe_empresa || (sh.orixe ? sh.orixe.split(" · ")[0] : "") || sh.empresa || "";
+  const retOrigAddr = [sh.orixe_direccion, sh.orixe_destino].filter(Boolean).join(", ") || sh.orixe || destAddr || "";
+  const retDestEmpresa = sh.dest_empresa || co.name || sh.empresa || "";
+  const retDestContacto = sh.dest_contacto || sh.user_destino || co.name || "Recepción Devolucións";
+  const retDestCity = sh.dest_destino || co.city || sh.destino || "";
+  const retDestDir = sh.dest_direccion || co.address || sh.direccion || "";
+  const retDestTel = sh.dest_telefono || co.phone || sh.telefono || "";
+  const retDestAddr = [retDestDir, retDestCity].filter(Boolean).join(", ") || coAddr || destAddr;
+
   const map = {
-    empresa: sh.empresa || "",
+    empresa: isRet ? retDestEmpresa : (sh.empresa || ""),
+    expedicion: sh.id_envio || "",
     id_seguimento: sh.id_envio || "",
     bultos: String(sh.unidades ?? 1),
-    telefono: sh.telefono || "",
-    mail: sh.mail || "",
-    direccion: sh.direccion || "",
-    usuario: sh.user_destino || "",
+    telefono: isRet ? retDestTel : (sh.telefono || ""),
+    mail: isRet ? (sh.orixe_mail || sh.mail || "") : (sh.mail || ""),
+    direccion: isRet ? retDestDir : (sh.direccion || ""),
+    usuario: isRet ? retDestContacto : (sh.user_destino || ""),
     curier: sh.curier || "",
     tipo: displayTipo(sh.tipo),
     data_solicitude: sh.data_solicitude?.slice(0, 10) || "",
-    destino: sh.destino || "",
+    destino: isRet ? retDestCity : (sh.destino || ""),
     referencia: `#${sh.id}`,
-    codigo: sh.id_envio || "Pendente",
+    codigo: sh.id_envio || "Pdt. Expedición",
     operador: sh.curier || "",
-    orixe_nome: isRet ? (sh.empresa || "") : (co.name || ""),
-    orixe_direccion: isRet ? destAddr : (sh.orixe || coAddr),
-    destino_nome: isRet ? (co.name || "") : (sh.empresa || ""),
-    destino_contacto: isRet ? "Recepción Devolucións" : (sh.user_destino || ""),
-    destino_direccion: isRet ? coAddr : destAddr,
+    orixe_nome: isRet ? retOrigEmpresa : (co.name || ""),
+    orixe_direccion: isRet ? retOrigAddr : (sh.orixe || coAddr),
+    destino_nome: isRet ? retDestEmpresa : (sh.empresa || ""),
+    destino_contacto: isRet ? retDestContacto : (sh.user_destino || ""),
+    destino_direccion: isRet ? retDestAddr : destAddr,
+    retorno_destino_nome: retDestEmpresa,
+    retorno_destino_contacto: retDestContacto,
+    retorno_destino_direccion: retDestAddr,
+    retorno_destino_telefono: retDestTel,
     tramitado_por: sh.solicitante || "",
     observacions: sh.descricion || "",
-    descricion: sh.descricion || ""
+    descricion: sh.descricion || "",
+    envio_con_retorno: isWithRet ? "Si" : "Non"
   };
   return String(tpl || "")
     .replace(/\{\{([a-z0-9_]+)\}\}/gi, (m, k) => map[k.toLowerCase()] ?? m)
     .replace(/\{([a-z0-9_]+)\}/gi, (m, k) => map[k.toLowerCase()] ?? m);
 }
 
-function shipmentBlock(sh) {
-  const f = [
+function shipmentBlock(sh, co = {}) {
+  const tipoKey = normalizeTipo(sh.tipo);
+  const isRet = tipoKey === "recollida";
+  const isWithRet = tipoKey === "envio_con_recollida";
+  const destAddr = [sh.direccion, sh.destino].filter(Boolean).join(", ");
+  const retOrigAddr = [sh.orixe_direccion, sh.orixe_destino].filter(Boolean).join(", ") || sh.orixe || destAddr;
+  const retDestEmpresa = sh.dest_empresa || co.name || sh.empresa;
+  const retDestDir = sh.dest_direccion || co.address || sh.direccion;
+  const retDestCity = sh.dest_destino || co.city || sh.destino;
+  const retDestTel = sh.dest_telefono || co.phone || sh.telefono;
+  const retDestAddr = [retDestDir, retDestCity].filter(Boolean).join(", ");
+
+  const f = isRet ? [
+    ["Orixe Empresa", sh.orixe_empresa || sh.empresa],
+    ["Orixe Contacto", sh.orixe_contacto],
+    ["Orixe Enderezo", retOrigAddr],
+    ["Orixe Tlf", sh.orixe_telefono],
+    ["Expedición", sh.id_envio],
+    ["ID Retorno", sh.id_retorno],
+    ["Cod. Recollida", sh.cod_recollida],
+    ["Destino Empresa", retDestEmpresa],
+    ["Destino Receptor", sh.dest_contacto || sh.user_destino || co.name],
+    ["Destino", retDestCity],
+    ["Destino Dirección", retDestDir],
+    ["Destino Tlf", retDestTel],
+    ["Mail", sh.orixe_mail || sh.mail],
+    ["Tipo", displayTipo(sh.tipo)],
+    ["Curier", sh.curier],
+    ["Data", isoToDMY(sh.data_solicitude)],
+    ["Bultos", sh.unidades],
+    ["Observacións", sh.descricion]
+  ] : [
     ["Empresa", sh.empresa],
-    ["ID Seguimento", sh.id_envio],
+    ["Expedición", sh.id_envio],
     ["ID Retorno", sh.id_retorno],
     ["Cod. Recollida", sh.cod_recollida],
     ["Destinatario", sh.user_destino],
@@ -120,6 +166,7 @@ function shipmentBlock(sh) {
     ["Dirección", sh.direccion],
     ["Tlf", sh.telefono],
     ["Mail", sh.mail],
+    ...(isWithRet ? [["Destino Retorno", `${retDestEmpresa || ""} — ${retDestAddr || ""}`]] : []),
     ["Tipo", displayTipo(sh.tipo)],
     ["Curier", sh.curier],
     ["Data", isoToDMY(sh.data_solicitude)],
@@ -136,12 +183,13 @@ function buildTagHTML(sh, current, total, co, branding) {
 
   const coAddr = [co.address, co.city].filter(Boolean).join(", ");
   const shAddr = [sh.direccion, sh.destino].filter(Boolean).join(", ");
-  const fromName = isRet ? (sh.empresa || "Cliente") : (sh.orixe || co.name || branding.siteName);
-  const fromAddr = isRet ? shAddr : (sh.orixe || coAddr || "Orixe");
-  const toName = isRet ? (co.name || branding.siteName) : (sh.empresa || "Destinatario");
-  const toContact = isRet ? "Recepción Devolucións" : (sh.user_destino || "—");
-  const toAddr = isRet ? (coAddr || "Orixe") : (shAddr || "—");
-  const toPhone = isRet ? (co.phone || "—") : (sh.telefono || "—");
+  const retOrigAddr = [sh.orixe_direccion, sh.orixe_destino].filter(Boolean).join(", ") || sh.orixe || shAddr || "Orixe";
+  const fromName = isRet ? (sh.orixe_empresa || (sh.orixe ? sh.orixe.split(" · ")[0] : "") || sh.empresa || "Orixe") : (sh.orixe || co.name || branding.siteName);
+  const fromAddr = isRet ? retOrigAddr : (sh.orixe || coAddr || "Orixe");
+  const toName = isRet ? (sh.dest_empresa || co.name || sh.empresa || branding.siteName) : (sh.empresa || "Destinatario");
+  const toContact = isRet ? (sh.dest_contacto || sh.user_destino || co.name || "Recepción Devolucións") : (sh.user_destino || "—");
+  const toAddr = isRet ? ([sh.dest_direccion || co.address, sh.dest_destino || co.city].filter(Boolean).join(", ") || coAddr || shAddr || "Destino") : (shAddr || "—");
+  const toPhone = isRet ? (sh.dest_telefono || co.phone || sh.telefono || "—") : (sh.telefono || "—");
   const trk = sh.id_envio || `#${sh.id}`;
   const dt = isoToDMY(sh.data_solicitude || sh.created_at);
   const hasBatteryBadge = Boolean(sh.has_batteries && current <= (Number(sh.battery_bultos) || Number(sh.unidades) || 1));
@@ -286,10 +334,13 @@ async function getEmailData() {
 
   let body = list.length === 1 ? applyTemplate(selectedTpl, list[0], __company) : (selectedTpl || "");
   if (body) body += "\n\n";
-  body += list.map(shipmentBlock).join("\n\n---\n\n");
+  body += list.map((s) => shipmentBlock(s, __company)).join("\n\n---\n\n");
 
-  const to = list.length === 1 && list[0].mail && list[0].mail.includes("@") ? list[0].mail : "";
-  const cc = __company.email ? `&cc=${encodeURIComponent(__company.email)}` : "";
+  const single = list.length === 1 ? list[0] : null;
+  const toRaw = single ? (normalizeTipo(single.tipo) === "recollida" ? (single.orixe_mail || single.mail) : single.mail) : "";
+  const to = toRaw && toRaw.includes("@") ? toRaw : "";
+  const ccMail = single?.dest_mail || __company.email;
+  const cc = (ccMail && ccMail !== to) ? `&cc=${encodeURIComponent(ccMail)}` : "";
   const subject = list.length === 1
     ? `Etiqueta ${list[0].id_envio || "#" + list[0].id} - ${list[0].user_destino}`
     : `Etiquetas (${list.length})`;

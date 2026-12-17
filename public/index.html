@@ -366,9 +366,9 @@
                     <div id="prop-carrier" class="font-semibold mt-0.5">—</div>
                   </div>
                   <div>
-                    <div class="text-xs" style="color: var(--text-muted);">ID de Seguimento</div>
+                    <div class="text-xs" style="color: var(--text-muted);">Expedición</div>
                     <div class="flex items-center gap-1.5 mt-0.5">
-                      <span id="prop-tracking" class="font-mono font-medium truncate">—</span>
+                      <button id="prop-tracking" type="button" class="font-mono font-medium truncate text-left hover:underline cursor-pointer" style="color: var(--accent);" title="Abrir seguimento en NACEX / 17TRACK">—</button>
                       <button id="btn-copy-tracking" type="button" class="p-1 rounded hover:opacity-75" title="Copiar código">
                         <svg class="w-3.5 h-3.5" style="color: var(--text-secondary);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                       </button>
@@ -396,7 +396,12 @@
                   </div>
                   <div>
                     <div class="text-xs" style="color: var(--text-muted);">Correo Electrónico</div>
-                    <div id="prop-email" class="text-xs mt-0.5 truncate">—</div>
+                    <div class="flex items-center gap-1.5 mt-0.5">
+                      <span id="prop-email" class="text-xs truncate">—</span>
+                      <a id="btn-send-blank-email" href="#" class="hidden p-1 rounded hover:opacity-75 shrink-0 inline-flex items-center" title="Enviar correo baleiro">
+                        <svg class="w-3.5 h-3.5" style="color: var(--accent);" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+                      </a>
+                    </div>
                   </div>
                   <div id="prop-pickup-wrap" class="hidden">
                     <div class="text-xs" style="color: var(--text-muted);">Código Recollida</div>
@@ -406,6 +411,13 @@
                     <div class="text-xs" style="color: var(--text-muted);">ID Retorno</div>
                     <div id="prop-return" class="font-mono text-xs mt-0.5">—</div>
                   </div>
+                </div>
+
+                <!-- Estado de completado parcial (só para Envío con Retorno) -->
+                <div id="detail-return-progress" class="hidden pt-3 mt-1 border-t obs-border flex flex-wrap items-center gap-2 text-xs">
+                  <span class="font-semibold uppercase tracking-wider text-[11px]" style="color: var(--text-secondary);">Progreso Envío / Retorno:</span>
+                  <span id="prop-envio-done-badge" class="px-2.5 py-0.5 rounded-full font-medium">Envío: Pendente</span>
+                  <span id="prop-retorno-done-badge" class="px-2.5 py-0.5 rounded-full font-medium">Retorno: Pendente</span>
                 </div>
               </div>
 
@@ -844,7 +856,7 @@
             <div class="obs-card border rounded-xl p-5 space-y-4">
               <div class="border-b obs-border pb-2.5">
                 <h3 class="text-sm font-semibold">Plantillas de Correo</h3>
-                <p class="text-xs mt-1" style="color: var(--text-secondary);">Variables compatibles: <code class="font-mono">{empresa}</code>, <code class="font-mono">{usuario}</code>, <code class="font-mono">{curier}</code>, <code class="font-mono">{tipo}</code>, <code class="font-mono">{data_solicitude}</code>, <code class="font-mono">{destino}</code>, <code class="font-mono">{direccion}</code>, <code class="font-mono">{id_seguimento}</code>, <code class="font-mono">{bultos}</code>, <code class="font-mono">{observacions}</code></p>
+                <p class="text-xs mt-1" style="color: var(--text-secondary);">Variables compatibles: <code class="font-mono">{empresa}</code>, <code class="font-mono">{usuario}</code>, <code class="font-mono">{curier}</code>, <code class="font-mono">{tipo}</code>, <code class="font-mono">{data_solicitude}</code>, <code class="font-mono">{destino}</code>, <code class="font-mono">{direccion}</code>, <code class="font-mono">{expedicion}</code>, <code class="font-mono">{bultos}</code>, <code class="font-mono">{observacions}</code></p>
               </div>
 
               <div>
@@ -1013,7 +1025,7 @@
         <div class="obs-card border rounded-lg p-3 space-y-1.5 relative">
           <label class="block text-xs font-semibold flex items-center gap-1.5" style="color: var(--accent);">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <span>Buscar na Libreta de Direccións</span>
+            <span id="lbl-addressbook-search">Buscar na Libreta de Direccións</span>
           </label>
           <input id="inpAddressBookLoad" type="text" placeholder="Escribe empresa, delegado ou poboación para autocompletar..." autocomplete="off" class="obs-input text-xs" />
           <div id="listAddressBook" class="obs-autocomplete-list hidden"></div>
@@ -1035,8 +1047,8 @@
           </div>
 
           <div>
-            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">ID Seguimento</label>
-            <input id="form-tracking" type="text" placeholder="Ex: 1500/12339578 (baleiro = Pdt.)" class="obs-input font-mono" />
+            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Expedición</label>
+            <input id="form-tracking" type="text" placeholder="Ex: 1500/12339578 (baleiro = Pdt. Expedición)" class="obs-input font-mono" />
           </div>
 
           <div>
@@ -1046,7 +1058,7 @@
 
           <div id="retorno-field-wrapper" class="sm:col-span-2 hidden">
             <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">ID Retorno</label>
-            <input id="form-id-retorno" type="text" placeholder="Código de seguimento do retorno" class="obs-input font-mono" />
+            <input id="form-id-retorno" type="text" placeholder="Código de expedición do retorno" class="obs-input font-mono" />
           </div>
 
           <div>
@@ -1071,39 +1083,122 @@
             </label>
           </div>
 
-          <div>
-            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Empresa *</label>
-            <select id="selEmpresa" class="obs-input" required></select>
+          <!-- Campos estándar (Envío / Envío con Retorno) -->
+          <div id="standard-party-fields" class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Empresa *</label>
+              <select id="selEmpresa" class="obs-input" required></select>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Destinatario *</label>
+              <input id="form-recipient" type="text" placeholder="Nome e apelidos" class="obs-input" required />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Orixe</label>
+              <input id="form-origin" type="text" placeholder="Ex: Almacén central" class="obs-input" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Destino (Cidade / Localidade)</label>
+              <input id="form-destino" type="text" placeholder="Ex: Vigo" class="obs-input" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Teléfono</label>
+              <input id="form-phone" type="tel" placeholder="+34 600 000 000" class="obs-input" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Correo Electrónico</label>
+              <input id="form-email" type="email" placeholder="contacto@empresa.gal" class="obs-input" />
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Enderezo Completo</label>
+              <textarea id="form-address" rows="2" placeholder="Rúa, número, código postal..." class="obs-input resize-y"></textarea>
+            </div>
           </div>
 
-          <div>
-            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Destinatario *</label>
-            <input id="form-recipient" type="text" placeholder="Nome e apelidos" class="obs-input" required />
+          <!-- Campos completos de Orixe (só para Recollida) -->
+          <div id="recollida-orixe-fields" class="hidden sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-3.5 obs-card border rounded-lg p-3.5">
+            <div class="sm:col-span-2 flex items-center justify-between border-b obs-border pb-2">
+              <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--accent);">Orixe (Recollida)</span>
+              <span class="text-[11px]" style="color: var(--text-muted);">Completa á man ou usa o buscador superior</span>
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Empresa Orixe *</label>
+              <input id="form-orixe-empresa" type="text" placeholder="Nome da empresa de orixe" class="obs-input" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Persoa de Contacto *</label>
+              <input id="form-orixe-contacto" type="text" placeholder="Nome e apelidos en orixe" class="obs-input" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Cidade / Localidade Orixe</label>
+              <input id="form-orixe-destino" type="text" placeholder="Ex: Vigo" class="obs-input" />
+            </div>
+
+            <div>
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Teléfono Orixe</label>
+              <input id="form-orixe-telefono" type="tel" placeholder="+34 600 000 000" class="obs-input" />
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Correo Electrónico Orixe</label>
+              <input id="form-orixe-email" type="email" placeholder="orixe@empresa.gal" class="obs-input" />
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Enderezo Completo Orixe</label>
+              <textarea id="form-orixe-direccion" rows="2" placeholder="Rúa, número, código postal de recollida..." class="obs-input resize-y"></textarea>
+            </div>
           </div>
 
-          <div>
-            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Orixe</label>
-            <input id="form-origin" type="text" placeholder="Ex: Almacén central" class="obs-input" />
-          </div>
+          <!-- Destino despregable (para Recollida e Envío con Retorno, por defecto dende Axustes) -->
+          <div id="collapsible-dest-wrapper" class="hidden sm:col-span-2 obs-card border rounded-lg overflow-hidden">
+            <button id="btn-toggle-dest-panel" type="button" class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:opacity-90 transition">
+              <div class="flex items-center gap-2 min-w-0">
+                <svg id="dest-panel-arrow" class="w-4 h-4 shrink-0 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+                <span id="lbl-collapsible-dest-title" class="text-xs font-semibold uppercase tracking-wider" style="color: var(--text-primary);">Destino</span>
+                <span class="text-[11px] truncate" style="color: var(--text-muted);">Datos gardados en Axustes (premer para editar)</span>
+              </div>
+            </button>
+            <div id="dest-panel-body" class="hidden p-3.5 pt-2 border-t obs-border grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Empresa Destino</label>
+                <input id="form-dest-empresa" type="text" placeholder="Empresa de destino" class="obs-input" />
+              </div>
 
-          <div>
-            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Destino (Cidade / Localidade)</label>
-            <input id="form-destino" type="text" placeholder="Ex: Vigo" class="obs-input" />
-          </div>
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Persoa / Dpto. Destino</label>
+                <input id="form-dest-contacto" type="text" placeholder="Recepción / contacto" class="obs-input" />
+              </div>
 
-          <div>
-            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Teléfono</label>
-            <input id="form-phone" type="tel" placeholder="+34 600 000 000" class="obs-input" />
-          </div>
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Cidade / Localidade Destino</label>
+                <input id="form-dest-destino" type="text" placeholder="Ex: Santiago de Compostela" class="obs-input" />
+              </div>
 
-          <div>
-            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Correo Electrónico</label>
-            <input id="form-email" type="email" placeholder="contacto@empresa.gal" class="obs-input" />
-          </div>
+              <div>
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Teléfono Destino</label>
+                <input id="form-dest-telefono" type="tel" placeholder="+34 981 000 111" class="obs-input" />
+              </div>
 
-          <div class="sm:col-span-2">
-            <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Enderezo Completo</label>
-            <textarea id="form-address" rows="2" placeholder="Rúa, número, código postal..." class="obs-input resize-y"></textarea>
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Correo Electrónico Destino</label>
+                <input id="form-dest-mail" type="email" placeholder="recepcion@empresa.gal" class="obs-input" />
+              </div>
+
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-medium mb-1" style="color: var(--text-secondary);">Enderezo Completo Destino</label>
+                <textarea id="form-dest-direccion" rows="2" placeholder="Enderezo de entrega..." class="obs-input resize-y"></textarea>
+              </div>
+            </div>
           </div>
 
           <div class="sm:col-span-2">
@@ -1146,6 +1241,28 @@
       <div class="flex justify-end gap-2 pt-2">
         <button id="btn-confirm-no" type="button" class="obs-btn">Non</button>
         <button id="btn-confirm-yes" type="button" class="obs-btn obs-btn-primary">Si</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3B: Completar Envío con Retorno (Dúas fases) -->
+  <div id="modal-complete-return" class="fixed inset-0 bg-black/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="obs-sidebar border obs-border rounded-xl w-full max-w-md p-5 space-y-4 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold">Completar Envío con Retorno</h3>
+          <p id="complete-return-subtitle" class="text-xs mt-1" style="color: var(--text-secondary);">Marca que parte do despacho foi completada. Só se arquivará cando tanto o envío coma o retorno estean completados.</p>
+        </div>
+        <button id="btn-close-complete-return" type="button" class="p-1 rounded hover:opacity-75">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+        <button id="btn-complete-step-envio" type="button" class="obs-btn obs-btn-success py-2.5 font-semibold">Completar Envío</button>
+        <button id="btn-complete-step-retorno" type="button" class="obs-btn obs-btn-success py-2.5 font-semibold">Completar Retorno</button>
+      </div>
+      <div class="flex justify-end pt-1">
+        <button id="btn-cancel-complete-return" type="button" class="obs-btn text-xs">Pechar</button>
       </div>
     </div>
   </div>

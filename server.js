@@ -252,7 +252,9 @@ app.get("/api/events", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
   res.flushHeaders();
+  res.write(": connected\n\n");
 
   clients.set(clientId, res);
 
@@ -709,6 +711,8 @@ function saveTrackingStatus(sh, tracking) {
     .run(next, nowISO(), sh.id);
 
   addShipmentHistory(sh.id, `Seguimento automático (${sh.curier}): ${next}`, sh.curier || "Sistema");
+
+  broadcast("shipments_changed", { id: sh.id, action: "tracking_updated", estado: next }, null);
 
   if (next.toLowerCase() === "entregado" && prev.toLowerCase() !== "entregado") {
     broadcast("shipment_delivered", {
@@ -1513,7 +1517,13 @@ app.post("/api/shipments", (req, res) => {
   const clientId = req.headers["x-client-id"];
   broadcast("new_shipment", {
     id: info.lastInsertRowid,
-    user_destino: String(b.user_destino).trim()
+    solicitante: actor,
+    tipo: displayTipo(b.tipo),
+    empresa: String(b.empresa || "").trim(),
+    orixe_empresa: (b.orixe_empresa ?? "").toString().trim(),
+    orixe_contacto: (b.orixe_contacto ?? "").toString().trim(),
+    user_destino: String(b.user_destino || "").trim(),
+    id_envio: (b.id_envio ?? "").toString().trim()
   }, clientId);
 
   res.json({ id: info.lastInsertRowid, archived: shouldArchive });
@@ -1618,6 +1628,13 @@ app.put("/api/shipments/:id", (req, res) => {
   }
 
   // Se o estado é de arquivo, arquiva; senón mantén como estaba (o usuario pode restaurar manualmente)
+  broadcast("shipments_changed", {
+    id: Number(id),
+    action: "updated",
+    actor,
+    estado: newEstado,
+    archived: shouldArchive
+  }, req.headers["x-client-id"]);
   res.json({ ok: true, archived: shouldArchive });
 });
 
@@ -1628,6 +1645,7 @@ app.post("/api/shipments/:id/archive", (req, res) => {
   if (info.changes === 0) return res.status(404).json({ error: "Non atopado" });
   const actor = req.user?.full_name || req.user?.username || "Sistema";
   addShipmentHistory(id, "Envío completado e arquivado", actor);
+  broadcast("shipments_changed", { id: Number(id), action: "archived", actor }, req.headers["x-client-id"]);
   res.json({ ok: true });
 });
 
@@ -1668,6 +1686,16 @@ app.post("/api/shipments/:id/complete-step", (req, res) => {
     addShipmentHistory(id, `${step === "envio" ? "Envío" : "Retorno"} marcado como completado`, actor);
   }
 
+  broadcast("shipments_changed", {
+    id,
+    action: "complete_step",
+    step,
+    envio_completado: envioDone,
+    retorno_completado: retornoDone,
+    archived: bothDone,
+    actor
+  }, req.headers["x-client-id"]);
+
   res.json({ ok: true, envio_completado: envioDone, retorno_completado: retornoDone, archived: bothDone });
 });
 
@@ -1678,6 +1706,7 @@ app.post("/api/shipments/:id/restore", (req, res) => {
   if (info.changes === 0) return res.status(404).json({ error: "Non atopado" });
   const actor = req.user?.full_name || req.user?.username || "Sistema";
   addShipmentHistory(id, "Envío restaurado desde o Arquivo a Activos", actor);
+  broadcast("shipments_changed", { id: Number(id), action: "restored", actor }, req.headers["x-client-id"]);
   res.json({ ok: true });
 });
 
@@ -1710,6 +1739,7 @@ app.delete("/api/shipments/:id", requireAdmin, (req, res) => {
   try {
     const info = db.prepare("DELETE FROM shipments WHERE id=?").run(id);
     if (info.changes === 0) return res.status(404).json({ error: "Non atopado" });
+    broadcast("shipments_changed", { id: Number(id), action: "deleted" }, req.headers["x-client-id"]);
     res.json({ ok: true });
   } catch (e) {
     console.error(e);
@@ -1717,86 +1747,83 @@ app.delete("/api/shipments/:id", requireAdmin, (req, res) => {
   }
 });
 
+async function syncSingleNacexRow(sh) {
+  if (!sh || String(sh.curier || "").toUpperCase() !== "NACEX" || !sh.id_envio) {
+    return { updated: false, state: sh?.estado || "" };
+  }
+  const trackId = String(sh.id_envio || "").trim();
+  if (!trackId || trackId.toLowerCase().includes("pdt")) {
+    return { updated: false, state: sh.estado };
+  }
+  const tracking = await getShipmentTracking(sh);
+  if (!tracking?.statusText) return { updated: false, state: sh.estado };
+
+  const prev = String(sh.estado || "").trim();
+  const next = String(tracking.statusText).trim();
+  if (next && next !== prev) {
+    db.prepare("UPDATE shipments SET estado = ?, updated_at = ? WHERE id = ?").run(next, nowISO(), sh.id);
+    addShipmentHistory(sh.id, `Sincronización NACEX: ${next}`, "NACEX");
+    broadcast("shipments_changed", { id: sh.id, action: "tracking_updated", estado: next }, null);
+    if (next.toLowerCase() === "entregado" && prev.toLowerCase() !== "entregado") {
+      broadcast("shipment_delivered", {
+        id: sh.id,
+        id_envio: sh.id_envio || `#${sh.id}`,
+        empresa: sh.empresa || "",
+        user_destino: sh.user_destino || "",
+        curier: sh.curier || "NACEX"
+      }, null);
+    }
+    return { updated: true, oldState: prev, newState: next };
+  }
+  return { updated: false, state: sh.estado };
+}
+
 // ---------- SINCRONIZACIÓN NACEX ----------
 app.get("/api/shipments/:id/sync-nacex", async (req, res) => {
   try {
-    const id = req.params.id;
-    const sh = db.prepare("SELECT * FROM shipments WHERE id = ?").get(id);
+    const sh = db.prepare("SELECT * FROM shipments WHERE id = ?").get(req.params.id);
     if (!sh) return res.status(404).json({ error: "Shipment not found" });
-    if (sh.curier !== "NACEX" || !sh.id_envio) return res.json({ ok: false, msg: "Not a Nacex shipment" });
-
-    const url = `https://www.nacex.es/tracking/seguimientoDetalle.do?irnacex=S&numExp=${encodeURIComponent(sh.id_envio)}`;
-    const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-
-    if (!response.ok) throw new Error("Could not reach Nacex");
-    const html = (await response.text()).toLowerCase();
-
-    let newState = sh.estado;
-    if (html.includes("entregado") || html.includes("entrega efectuada")) {
-      newState = "Entregado";
-    } else if (html.includes("en reparto") || html.includes("disponible en punto nacex")) {
-      newState = "En reparto";
-    } else if (html.includes("en tránsito") || html.includes("en transito")) {
-      newState = "Enviado";
+    if (String(sh.curier || "").toUpperCase() !== "NACEX" || !sh.id_envio) {
+      return res.json({ ok: false, msg: "Not a Nacex shipment" });
     }
-
-    if (newState !== sh.estado) {
-      db.prepare("UPDATE shipments SET estado = ?, updated_at = ? WHERE id = ?").run(newState, nowISO(), id);
-      addShipmentHistory(sh.id, `Sincronización NACEX: ${newState}`, "NACEX");
-      if (newState === "Entregado" && String(sh.estado || "").toLowerCase() !== "entregado") {
-        broadcast("shipment_delivered", {
-          id: sh.id,
-          id_envio: sh.id_envio || `#${sh.id}`,
-          empresa: sh.empresa || "",
-          user_destino: sh.user_destino || "",
-          curier: sh.curier || "NACEX"
-        }, null);
-      }
-      return res.json({ ok: true, oldState: sh.estado, newState, updated: true });
-    }
-    res.json({ ok: true, state: sh.estado, updated: false });
+    const result = await syncSingleNacexRow(sh);
+    return res.json({ ok: true, ...result });
   } catch (e) {
     res.status(500).json({ error: String(e.message) });
   }
 });
 
+let isNacexBgSyncRunning = false;
+async function syncAllActiveNacex() {
+  if (isNacexBgSyncRunning) return 0;
+  isNacexBgSyncRunning = true;
+  let count = 0;
+  try {
+    const activeNacex = db.prepare("SELECT * FROM shipments WHERE upper(curier) = 'NACEX' AND lower(estado) != 'entregado' AND is_archived = 0").all();
+    for (const sh of activeNacex) {
+      try {
+        const resSync = await syncSingleNacexRow(sh);
+        if (resSync.updated) count++;
+      } catch {}
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  } finally {
+    isNacexBgSyncRunning = false;
+  }
+  return count;
+}
+
 app.get("/api/shipments/sync-all-nacex", async (req, res) => {
   try {
-    const activeNacex = db.prepare("SELECT id FROM shipments WHERE curier = 'NACEX' AND estado != 'Entregado' AND is_archived = 0").all();
-    let count = 0;
-    for (const s of activeNacex) {
-      await new Promise(r => setTimeout(r, 500));
-      try {
-        const sh = db.prepare("SELECT * FROM shipments WHERE id = ?").get(s.id);
-        const url = `https://www.nacex.es/tracking/seguimientoDetalle.do?irnacex=S&numExp=${encodeURIComponent(sh.id_envio)}`;
-        const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-        if (r.ok) {
-          const html = (await r.text()).toLowerCase();
-          let ns = sh.estado;
-          if (html.includes("entregado")) ns = "Entregado";
-          else if (html.includes("en reparto") || html.includes("disponible en punto nacex")) ns = "En reparto";
-          else if (html.includes("en tránsito") || html.includes("en transito")) ns = "Enviado";
-
-          if (ns !== sh.estado) {
-            db.prepare("UPDATE shipments SET estado = ?, updated_at = ? WHERE id = ?").run(ns, nowISO(), s.id);
-            addShipmentHistory(s.id, `Sincronización NACEX: ${ns}`, "NACEX");
-            if (ns === "Entregado" && String(sh.estado || "").toLowerCase() !== "entregado") {
-              broadcast("shipment_delivered", {
-                id: sh.id,
-                id_envio: sh.id_envio || `#${sh.id}`,
-                empresa: sh.empresa || "",
-                user_destino: sh.user_destino || "",
-                curier: sh.curier || "NACEX"
-              }, null);
-            }
-            count++;
-          }
-        }
-      } catch (e) { }
-    }
-    res.json({ ok: true, updatedCount: count });
+    const updatedCount = await syncAllActiveNacex();
+    res.json({ ok: true, updatedCount });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
+// Sincronización periódica en segundo plano cada 5 minutos para notificar entregas de NACEX sen ter que recargar
+setInterval(() => {
+  syncAllActiveNacex().catch(() => {});
+}, 5 * 60 * 1000);
 
 // ---------- Borrado múltiple ----------
 // Elimina definitivamente rexistros.
@@ -1823,6 +1850,7 @@ app.post("/api/shipments/bulk-delete", requireAdmin, (req, res) => {
 
   try {
     tx(norm);
+    if (deleted > 0) broadcast("shipments_changed", { ids: norm, action: "bulk_deleted" }, req.headers["x-client-id"]);
     res.json({ ok: true, deleted, skipped });
   } catch (e) {
     console.error(e);
@@ -2077,6 +2105,7 @@ app.post("/api/shipments/import/csv", (req, res) => {
       inserted++;
     }
 
+    if (inserted > 0) broadcast("shipments_changed", { action: "imported", inserted }, req.headers["x-client-id"]);
     res.json({ ok: true, inserted, skipped });
   } catch (err) {
     console.error(err);

@@ -236,17 +236,40 @@ function addNotification(msg, kind = "info") {
   badge?.classList.remove("hidden");
 }
 
+let bgRefreshTimer = null;
+let sseConnectedOnce = false;
+
+function scheduleBackgroundRefresh() {
+  clearTimeout(bgRefreshTimer);
+  bgRefreshTimer = setTimeout(() => {
+    refreshShipments({ background: true }).catch(() => {});
+  }, 220);
+}
+
 function connectSSE() {
   const evt = new EventSource(`/api/events?clientId=${encodeURIComponent(myClientId)}`);
+  evt.onopen = () => {
+    if (sseConnectedOnce) {
+      scheduleBackgroundRefresh();
+    }
+    sseConnectedOnce = true;
+  };
   evt.onmessage = (e) => {
     try {
       const d = JSON.parse(e.data);
       if (d.type === "new_shipment") {
-        const msg = `Novo envío para "${d.user_destino || "Destinatario"}" rexistrado.`;
+        const who = d.solicitante || "Un usuario";
+        const isRetEvt = normalizeTipo(d.tipo) === "recollida";
+        const target = isRetEvt
+          ? (d.orixe_contacto || d.orixe_empresa || d.empresa)
+          : (d.user_destino || d.empresa);
+        const msg = `${who} tramitou un envío${target ? ` (${target})` : ""}.`;
         addNotification(msg, "info");
         playNotificationSound("info");
         showToast(msg);
-        refreshShipments();
+        scheduleBackgroundRefresh();
+      } else if (d.type === "shipments_changed") {
+        scheduleBackgroundRefresh();
       } else if (d.type === "shipment_delivered") {
         const refLabel = d.id_envio || `#${d.id}`;
         const destLabel = [d.empresa, d.user_destino].filter(Boolean).join(" — ");
@@ -254,7 +277,7 @@ function connectSSE() {
         addNotification(msg, "delivered");
         playNotificationSound("delivered");
         showToast(msg);
-        refreshShipments();
+        scheduleBackgroundRefresh();
       } else if (d.type === "branding_updated" && d.branding) {
         currentBranding = applyBrandingToDOM(d.branding);
         settingsModuleApi?.renderBrandingPreview(currentBranding);
@@ -318,14 +341,14 @@ function populateSelects() {
   setSelectOptions(el("detail-status-select"), optionsCache.estado);
 }
 
-async function refreshShipments() {
+async function refreshShipments(opts = {}) {
   const [act, arch] = await Promise.all([
     api("/api/shipments?archived=0"),
     api("/api/shipments?archived=1")
   ]);
   activeShipments = Array.isArray(act) ? act : [];
   archivedShipments = Array.isArray(arch) ? arch : [];
-  renderAll();
+  renderAll({ silentTracking: Boolean(opts.background) });
 }
 
 async function refreshAddressBook() {
@@ -387,9 +410,9 @@ function switchView(viewName, settingsTab = null) {
   }
 }
 
-function renderAll() {
+function renderAll(opts = {}) {
   renderShipmentList();
-  renderShipmentDetail();
+  renderShipmentDetail(opts);
   if (currentView === "contacts") renderContacts();
   if (currentView === "map") renderDestinationsMap();
   if (currentView === "reports") renderReports();
@@ -579,8 +602,11 @@ function openCompleteReturnModal(s) {
   modal.classList.add("flex");
 }
 
+let lastTrackingSnapshotKey = "";
+
 // Shipment Detail & Live Tracking
-function renderShipmentDetail() {
+function renderShipmentDetail(opts = {}) {
+  const silentTracking = Boolean(opts.silentTracking);
   const emptyEl = el("empty-detail");
   const contentEl = el("shipment-detail-content");
   const s = findShipmentById(selectedShipmentId);
@@ -588,6 +614,7 @@ function renderShipmentDetail() {
   if (!s) {
     emptyEl?.classList.remove("hidden");
     contentEl?.classList.add("hidden");
+    lastTrackingSnapshotKey = "";
     return;
   }
 
@@ -628,7 +655,9 @@ function renderShipmentDetail() {
       opt.textContent = s.estado;
       statusSelect.appendChild(opt);
     }
-    statusSelect.value = s.estado;
+    if (document.activeElement !== statusSelect) {
+      statusSelect.value = s.estado;
+    }
   }
 
   el("prop-carrier").textContent = s.curier || "—";
@@ -740,7 +769,11 @@ function renderShipmentDetail() {
 
   el("activity-sidepanel")?.classList.toggle("hidden", !activityPanelOpen);
   el("activity-count-badge").textContent = s.comment_count || 0;
-  loadLiveTracking(s.id);
+  const trackingKey = `${s.id}|${s.curier}|${s.id_envio}|${s.estado}|${s.is_archived}`;
+  if (!silentTracking || trackingKey !== lastTrackingSnapshotKey) {
+    lastTrackingSnapshotKey = trackingKey;
+    loadLiveTracking(s.id);
+  }
   loadActivity(s.id);
 }
 
@@ -2651,6 +2684,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     switchView("active");
   }
   checkPendingAnnouncement();
+
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+      scheduleBackgroundRefresh();
+      checkPendingAnnouncement();
+    }
+  });
 
   if (window.matchMedia) {
     window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {

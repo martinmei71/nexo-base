@@ -1,4 +1,4 @@
-import { applyBrandingToDOM, applyThemeMode, applyAccent, hexToRgbString, renderMarkdownSafe } from "/branding.js";
+import { applyBrandingToDOM, applyThemeMode, applyAccent, hexToRgbString, renderMarkdownSafe, buildShipmentEmailHTML } from "/branding.js";
 
 function el(id) {
   return document.getElementById(id);
@@ -496,29 +496,119 @@ export function initSettingsModule(ctx) {
     await reload();
   }
 
-  // Templates
+  // Templates (Plantilla única en Markdown + Táboa 2 columnas)
   async function initTemplatesManager() {
-    const data = await api("/api/settings/email_templates").catch(() => ({}));
+    const ta = el("cfgEmailTemplate");
+    const prevEl = el("tpl-live-preview");
+    if (!ta) return;
+
+    let previewTipo = "Envío";
+    let cachedCompany = {};
+    const [data, compRes] = await Promise.all([
+      api("/api/settings/email_templates").catch(() => ({})),
+      api("/api/settings/company").catch(() => ({}))
+    ]);
     const tpls = data.templates || {};
-    if (el("cfgEmailTemplate")) el("cfgEmailTemplate").value = tpls.default || "";
-    if (el("cfgEmailTemplateEnvio")) el("cfgEmailTemplateEnvio").value = tpls.envio || "";
-    if (el("cfgEmailTemplateRecollida")) el("cfgEmailTemplateRecollida").value = tpls.recollida || "";
-    if (el("cfgEmailTemplateEnvioRecollida")) el("cfgEmailTemplateEnvioRecollida").value = tpls.envio_con_recollida || "";
+    ta.value = tpls.default || data.template || "";
+    cachedCompany = compRes.company || {};
+
+    function insertAtCursor(fn) {
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? ta.value.length;
+      const sel = ta.value.slice(start, end);
+      const { text, selStart, selEnd } = fn(sel, start, end);
+      ta.value = ta.value.slice(0, start) + text + ta.value.slice(end);
+      ta.focus();
+      ta.setSelectionRange(selStart, selEnd);
+      renderLivePreview();
+    }
+
+    document.querySelectorAll(".tpl-fmt-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (btn.dataset.wrap) {
+          const w = btn.dataset.wrap;
+          insertAtCursor((sel, start) => {
+            const inner = sel || "texto";
+            const text = `${w}${inner}${w}`;
+            return { text, selStart: start + w.length, selEnd: start + w.length + inner.length };
+          });
+        } else if (btn.dataset.prefix) {
+          const p = btn.dataset.prefix;
+          insertAtCursor((sel, start) => {
+            const inner = sel || "elemento";
+            const text = `${p}${inner}`;
+            return { text, selStart: start + p.length, selEnd: start + text.length };
+          });
+        } else if (btn.dataset.insert) {
+          const ins = btn.dataset.insert.replace(/\\n/g, "\n");
+          insertAtCursor((_, start) => ({ text: ins, selStart: start + ins.length, selEnd: start + ins.length }));
+        }
+      });
+    });
+
+    document.querySelectorAll(".tpl-var-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const v = btn.dataset.var || "";
+        insertAtCursor((_, start) => ({ text: v, selStart: start + v.length, selEnd: start + v.length }));
+      });
+    });
+
+    document.querySelectorAll(".tpl-prev-tipo-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        previewTipo = btn.dataset.prevTipo || "Envío";
+        document.querySelectorAll(".tpl-prev-tipo-btn").forEach((b) => {
+          b.classList.toggle("obs-btn-primary", b === btn);
+        });
+        renderLivePreview();
+      });
+    });
+
+    function renderLivePreview() {
+      if (!prevEl) return;
+      const sample = {
+        id: 2910,
+        tipo: previewTipo,
+        id_envio: "1500/12345678",
+        id_retorno: previewTipo === "Envío con recollida" ? "1500/87654321" : "",
+        cod_recollida: previewTipo === "Recollida" ? "REC-904" : "",
+        curier: "NACEX",
+        unidades: 2,
+        solicitante: user?.full_name || user?.username || "Equipo",
+        empresa: "Cliente Exemplo S.L.",
+        user_destino: "Ana García",
+        direccion: "Rúa Real 45, 2º",
+        destino: "15002 A Coruña",
+        telefono: "600 111 222",
+        mail: "ana.garcia@cliente.gal",
+        orixe: cachedCompany.name ? `${cachedCompany.name} - ${cachedCompany.city || ""}` : "Almacén Central",
+        orixe_empresa: "Provedor Orixe S.A.",
+        orixe_contacto: "Carlos López",
+        orixe_direccion: "Pol. Industrial Parcela 12",
+        orixe_destino: "36201 Vigo",
+        orixe_telefono: "986 000 222",
+        orixe_mail: "recollidas@provedor.gal",
+        dest_empresa: cachedCompany.name || "A nosa empresa",
+        dest_contacto: cachedCompany.name || "Recepción",
+        dest_direccion: cachedCompany.address || "Vía Pasteur 18",
+        dest_destino: cachedCompany.city || "Santiago de Compostela",
+        dest_telefono: cachedCompany.phone || "981 000 111",
+        dest_mail: cachedCompany.email || "loxistica@empresa.gal",
+        descricion: "Entregar en horario de mañá · Mercadoría fráxil"
+      };
+      prevEl.innerHTML = buildShipmentEmailHTML(sample, cachedCompany, ta.value, "Nexo");
+    }
+
+    ta.addEventListener("input", renderLivePreview);
+    renderLivePreview();
 
     el("btnSaveEmailTemplates")?.addEventListener("click", async () => {
-      const payload = {
-        default: el("cfgEmailTemplate").value,
-        envio: el("cfgEmailTemplateEnvio").value,
-        recollida: el("cfgEmailTemplateRecollida").value,
-        envio_con_recollida: el("cfgEmailTemplateEnvioRecollida").value
-      };
       try {
         await api("/api/settings/email_templates", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ templates: payload })
+          body: JSON.stringify({ templates: { default: ta.value } })
         });
-        showToast("Plantillas gardadas");
+        showToast("Plantilla gardada");
       } catch (err) {
         showToast(err.message);
       }

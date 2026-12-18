@@ -638,7 +638,7 @@
             <button type="button" class="settings-tab obs-btn obs-btn-primary" data-stab="general">Xeral e Conta</button>
             <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="branding">Marca e Web</button>
             <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="lists">Listas</button>
-            <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="templates">Plantillas de Correo</button>
+            <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="templates">Plantilla de Correo</button>
             <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="automation">Automatización</button>
             <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="backup">Copias</button>
             <button type="button" class="settings-tab obs-btn admin-only hidden" data-stab="users">Usuarios</button>
@@ -857,36 +857,52 @@
             </div>
           </div>
 
-          <!-- Lapela 4: Plantillas de Correo (SÓ ADMINS) -->
-          <div id="stab-templates" class="settings-pane hidden max-w-3xl space-y-5 admin-only">
+          <!-- Lapela 4: Plantilla Única de Correo (SÓ ADMINS) -->
+          <div id="stab-templates" class="settings-pane hidden max-w-4xl space-y-5 admin-only">
             <div class="obs-card border rounded-xl p-5 space-y-4">
               <div class="border-b obs-border pb-2.5">
-                <h3 class="text-sm font-semibold">Plantillas de Correo</h3>
-                <p class="text-xs mt-1" style="color: var(--text-secondary);">Variables compatibles: <code class="font-mono">{empresa}</code>, <code class="font-mono">{usuario}</code>, <code class="font-mono">{curier}</code>, <code class="font-mono">{tipo}</code>, <code class="font-mono">{data_solicitude}</code>, <code class="font-mono">{destino}</code>, <code class="font-mono">{direccion}</code>, <code class="font-mono">{expedicion}</code>, <code class="font-mono">{bultos}</code>, <code class="font-mono">{observacions}</code></p>
+                <h3 class="text-sm font-semibold">Plantilla Única de Correo (Markdown + Táboa de 2 Columnas)</h3>
+                <p class="text-xs mt-1" style="color: var(--text-secondary);">Edita a mensaxe introdutoria con formato Markdown. A continuación engádese automaticamente a cabeceira do tipo de envío e a táboa ordenada de 2 columnas (<strong>Orixe / Retorno</strong> e <strong>Destino</strong>).</p>
+              </div>
+
+              <!-- Barra de ferramentas Markdown + variables -->
+              <div id="tpl-toolbar" class="flex flex-wrap items-center gap-1.5 p-2 rounded-lg border obs-border" style="background: var(--bg-editor);">
+                <button type="button" class="obs-btn text-xs py-1 px-2 font-bold tpl-fmt-btn" data-wrap="**" title="Negrita">B</button>
+                <button type="button" class="obs-btn text-xs py-1 px-2 italic tpl-fmt-btn" data-wrap="*" title="Cursiva">I</button>
+                <button type="button" class="obs-btn text-xs py-1 px-2 font-mono tpl-fmt-btn" data-prefix="## " title="Título">H2</button>
+                <button type="button" class="obs-btn text-xs py-1 px-2 tpl-fmt-btn" data-prefix="- " title="Lista">• Lista</button>
+                <button type="button" class="obs-btn text-xs py-1 px-2 tpl-fmt-btn" data-prefix="> " title="Cita">❝</button>
+                <button type="button" class="obs-btn text-xs py-1 px-2 tpl-fmt-btn" data-insert="\n---\n" title="Separador">—</button>
+                <span class="h-4 w-px mx-1" style="background: var(--border-strong);"></span>
+                <span class="text-[11px]" style="color: var(--text-muted);">Inserir:</span>
+                <button type="button" class="obs-btn text-[11px] font-mono py-0.5 px-2 tpl-var-btn" data-var="{tipo}">{tipo}</button>
+                <button type="button" class="obs-btn text-[11px] font-mono py-0.5 px-2 tpl-var-btn" data-var="{expedicion}">{expedicion}</button>
+                <button type="button" class="obs-btn text-[11px] font-mono py-0.5 px-2 tpl-var-btn" data-var="{orixe_nome}">{orixe_nome}</button>
+                <button type="button" class="obs-btn text-[11px] font-mono py-0.5 px-2 tpl-var-btn" data-var="{destino_nome}">{destino_nome}</button>
+                <button type="button" class="obs-btn text-[11px] font-mono py-0.5 px-2 tpl-var-btn" data-var="{observacions}">{observacions}</button>
               </div>
 
               <div>
-                <label class="block text-xs font-semibold mb-1" style="color: var(--accent);">Plantilla Xeral (Defecto)</label>
-                <textarea id="cfgEmailTemplate" rows="3" class="obs-input font-mono text-xs"></textarea>
+                <textarea id="cfgEmailTemplate" rows="5" placeholder="Ola, tramitamos o seguinte despacho ({tipo}) con expedición {expedicion}..." class="obs-input font-mono text-xs resize-y"></textarea>
+                <p class="text-[11px] mt-1.5" style="color: var(--text-muted);">Outras variables: <code class="font-mono">{curier}</code>, <code class="font-mono">{bultos}</code>, <code class="font-mono">{data_solicitude}</code>, <code class="font-mono">{orixe_direccion}</code>, <code class="font-mono">{orixe_mail}</code>, <code class="font-mono">{destino_contacto}</code>, <code class="font-mono">{destino_direccion}</code>, <code class="font-mono">{destino_mail}</code>, <code class="font-mono">{retorno_destino_direccion}</code>.</p>
               </div>
 
-              <div class="grid grid-cols-1 gap-3">
-                <div>
-                  <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary);">Envío</label>
-                  <textarea id="cfgEmailTemplateEnvio" rows="3" class="obs-input font-mono text-xs"></textarea>
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary);">Recollida</label>
-                  <textarea id="cfgEmailTemplateRecollida" rows="3" class="obs-input font-mono text-xs"></textarea>
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold mb-1" style="color: var(--text-secondary);">Envío con Retorno</label>
-                  <textarea id="cfgEmailTemplateEnvioRecollida" rows="3" class="obs-input font-mono text-xs"></textarea>
-                </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button id="btnSaveEmailTemplates" type="button" class="obs-btn obs-btn-primary">Gardar Plantilla</button>
+                <span class="text-[11px]" style="color: var(--text-muted);">Nota: en clientes que non aceptan táboas vía <code class="font-mono">mailto:</code>, usa o botón «Copiar táboa e abrir correo» para pegar con <code class="font-mono">Ctrl+V</code>.</span>
               </div>
 
-              <div class="flex flex-wrap gap-2 pt-1">
-                <button id="btnSaveEmailTemplates" type="button" class="obs-btn obs-btn-primary">Gardar Plantillas</button>
+              <!-- Vista Previa en vivo -->
+              <div class="pt-3 border-t obs-border space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-xs font-semibold uppercase tracking-wider" style="color: var(--text-secondary);">Vista Previa do Correo</span>
+                  <div class="flex gap-1.5">
+                    <button type="button" class="obs-btn text-[11px] py-1 px-2.5 obs-btn-primary tpl-prev-tipo-btn" data-prev-tipo="Envío">Envío</button>
+                    <button type="button" class="obs-btn text-[11px] py-1 px-2.5 tpl-prev-tipo-btn" data-prev-tipo="Recollida">Recollida</button>
+                    <button type="button" class="obs-btn text-[11px] py-1 px-2.5 tpl-prev-tipo-btn" data-prev-tipo="Envío con recollida">Envío con Retorno</button>
+                  </div>
+                </div>
+                <div id="tpl-live-preview" class="rounded-xl border obs-border bg-white p-4 overflow-x-auto"></div>
               </div>
             </div>
           </div>
@@ -1333,6 +1349,41 @@
       <div id="ann-modal-body" class="px-6 py-5 overflow-y-auto space-y-2" style="color: var(--text-secondary);"></div>
       <div class="px-6 py-3.5 border-t obs-border flex justify-end gap-2" style="background: var(--bg-editor);">
         <button id="btn-ack-ann-modal" type="button" class="obs-btn obs-btn-primary text-xs px-5">Entendido</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3D: Vista Previa e Envío de Correo con Táboa -->
+  <div id="modal-email-preview" class="fixed inset-0 bg-black/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="obs-sidebar border obs-border rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b obs-border flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold">Tramitar Correo do Despacho</h3>
+          <p class="text-[11px]" style="color: var(--text-secondary);">Descarga un borrador <code class="font-mono">.eml</code> coa táboa HTML para Outlook/escritorio ou envía directamente en texto plano para webmail.</p>
+        </div>
+        <button id="btn-close-email-preview" type="button" class="p-1.5 rounded-md hover:opacity-75">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="px-5 py-2.5 border-b obs-border text-xs space-y-1" style="background: var(--bg-editor);">
+        <div><span style="color: var(--text-muted);">Para:</span> <span id="ep-to" class="font-mono">—</span> <span id="ep-cc-wrap" class="ml-3 hidden"><span style="color: var(--text-muted);">CC:</span> <span id="ep-cc" class="font-mono"></span></span></div>
+        <div><span style="color: var(--text-muted);">Asunto:</span> <strong id="ep-subject"></strong></div>
+      </div>
+
+      <div class="p-5 overflow-y-auto flex-1" style="background: var(--bg-editor);">
+        <div id="email-preview-canvas" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm overflow-x-auto"></div>
+      </div>
+
+      <div class="px-5 py-3.5 border-t obs-border flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <button id="btn-cancel-email-preview" type="button" class="obs-btn text-xs">Pechar</button>
+          <button id="btn-email-copy-html" type="button" class="obs-btn text-xs" title="Copiar HTML ao portapapeis para pegar con Ctrl+V">Copiar táboa</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-email-open-plain" type="button" class="obs-btn text-xs">Enviar como texto plano</button>
+          <button id="btn-email-download-eml" type="button" class="obs-btn obs-btn-primary text-xs">Descargar .eml (HTML)</button>
+        </div>
       </div>
     </div>
   </div>

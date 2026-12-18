@@ -5,8 +5,8 @@ import { requireAuthOrRedirect } from "/auth.js";
 (async function initPreferences() {
   const r = await fetch("/api/auth/me");
   let theme = localStorage.getItem("holotracking_theme") || "auto";
-  let color = localStorage.getItem("holotracking_accent") || "#f05a28";
-  let rgb = localStorage.getItem("holotracking_accent_rgb") || "240, 90, 40";
+  let color = localStorage.getItem("holotracking_accent") || "#8b6cef";
+  let rgb = localStorage.getItem("holotracking_accent_rgb") || "139, 108, 239";
 
   if (r.ok) {
     const j = await r.json();
@@ -110,8 +110,8 @@ function applyTheme(th, skipBackend = false) {
 }
 
 function applyAccentColor(color, rgb, skipBackend = false) {
-  const c = color || "#f05a28";
-  const r = rgb || "240, 90, 40";
+  const c = color || "#8b6cef";
+  const r = rgb || "139, 108, 239";
   localStorage.setItem("holotracking_accent", c);
   localStorage.setItem("holotracking_accent_rgb", r);
   document.documentElement.style.setProperty('--accent', c);

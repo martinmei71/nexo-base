@@ -1,5 +1,5 @@
 import { requireAuthOrRedirect } from "/auth.js";
-import { loadAndApplyBranding, applyBrandingToDOM, applyThemeMode, applyAccent, renderMarkdownSafe, buildShipmentEmailSummary } from "/branding.js";
+import { loadAndApplyBranding, applyBrandingToDOM, applyThemeMode, applyAccent, renderMarkdownSafe, extractShipmentParties, applyEmailTemplateVars, markdownToPlainText, buildShipmentEmailSummary, buildShipmentEmailHTML, copyRichEmailToClipboard, buildSafeMailtoHref, downloadEmlDraft } from "/branding.js";
 import { initSettingsModule } from "/settings-view.js";
 
 function el(id) {
@@ -1758,85 +1758,48 @@ function printReportPDF() {
   reportWin.document.close();
 }
 
-// Email Dispatch
+let pendingEmailDraft = null;
+
+// Email Dispatch: abre sempre a vista previa co HTML e ofrece descargar .eml (HTML) ou abrir texto plano
 async function dispatchShipmentEmail(sh) {
   if (!sh) return;
   const [tplRes, defRes] = await Promise.all([
     api("/api/settings/email_templates").catch(() => ({})),
     api("/api/settings/email_template").catch(() => ({}))
   ]);
-  const tpls = tplRes.templates || {};
-  const defTpl = tpls.default || defRes.template || "";
-  const tipoKey = normalizeTipo(sh.tipo);
-  let tpl = defTpl;
-  if (tipoKey === "envio" && tpls.envio) tpl = tpls.envio;
-  else if (tipoKey === "recollida" && tpls.recollida) tpl = tpls.recollida;
-  else if (tipoKey === "envio_con_recollida" && tpls.envio_con_recollida) tpl = tpls.envio_con_recollida;
-
+  const tpl = tplRes.templates?.default || tplRes.template || defRes.template || "";
   const co = companySettings.company || {};
-  const coAddr = [co.address, co.city].filter(Boolean).join(", ");
-  const destAddr = [sh.direccion, sh.destino].filter(Boolean).join(", ");
-  const isRet = tipoKey === "recollida";
-  const isWithRet = tipoKey === "envio_con_recollida";
-  const retOrigEmpresa = sh.orixe_empresa || (sh.orixe ? sh.orixe.split(" · ")[0] : "") || sh.empresa || "";
-  const retOrigAddr = [sh.orixe_direccion, sh.orixe_destino].filter(Boolean).join(", ") || sh.orixe || destAddr || "";
-  const retDestEmpresa = sh.dest_empresa || co.name || sh.empresa || "";
-  const retDestContacto = sh.dest_contacto || sh.user_destino || co.name || "Recepción Devolucións";
-  const retDestCity = sh.dest_destino || co.city || sh.destino || "";
-  const retDestDir = sh.dest_direccion || co.address || sh.direccion || "";
-  const retDestTel = sh.dest_telefono || co.phone || sh.telefono || "";
-  const retDestAddr = [retDestDir, retDestCity].filter(Boolean).join(", ") || coAddr || destAddr;
+  const { isRecollida, isWithRet } = extractShipmentParties(sh, co, currentBranding.siteName);
 
-  const origMail = isRet ? (sh.orixe_mail || "") : (co.email || "");
-  const destMail = isRet ? (sh.dest_mail || co.email || sh.mail || "") : (sh.mail || "");
-  const retDestMail = sh.dest_mail || co.email || "";
+  const renderedIntro = applyEmailTemplateVars(tpl, sh, co, currentBranding.siteName);
+  const introPlain = markdownToPlainText(renderedIntro);
+  const summaryPlain = buildShipmentEmailSummary(sh, co);
+  const plainBody = introPlain ? `${introPlain}\n\n${summaryPlain}` : summaryPlain;
+  const htmlBody = buildShipmentEmailHTML(sh, co, tpl, currentBranding.siteName);
 
-  const map = {
-    empresa: isRet ? retDestEmpresa : (sh.empresa || ""),
-    expedicion: sh.id_envio || "",
-    id_seguimento: sh.id_envio || "",
-    bultos: String(sh.unidades ?? 1),
-    telefono: isRet ? retDestTel : (sh.telefono || ""),
-    mail: isRet ? (sh.orixe_mail || sh.mail || "") : (sh.mail || ""),
-    orixe_mail: origMail,
-    destino_mail: destMail,
-    retorno_destino_mail: retDestMail,
-    direccion: isRet ? retDestDir : (sh.direccion || ""),
-    usuario: isRet ? retDestContacto : (sh.user_destino || ""),
-    curier: sh.curier || "",
-    tipo: displayTipo(sh.tipo),
-    data_solicitude: (sh.data_solicitude || "").slice(0, 10),
-    destino: isRet ? retDestCity : (sh.destino || ""),
-    referencia: `#${sh.id}`,
-    codigo: sh.id_envio || "Pdt. Expedición",
-    operador: sh.curier || "",
-    orixe_nome: isRet ? retOrigEmpresa : (co.name || currentBranding.siteName),
-    orixe_direccion: isRet ? retOrigAddr : (sh.orixe || coAddr),
-    destino_nome: isRet ? (retDestEmpresa || currentBranding.siteName) : (sh.empresa || ""),
-    destino_contacto: isRet ? retDestContacto : (sh.user_destino || ""),
-    destino_direccion: isRet ? retDestAddr : destAddr,
-    retorno_destino_nome: retDestEmpresa,
-    retorno_destino_contacto: retDestContacto,
-    retorno_destino_direccion: retDestAddr,
-    retorno_destino_telefono: retDestTel,
-    tramitado_por: sh.solicitante || "",
-    observacions: sh.descricion || "",
-    descricion: sh.descricion || ""
-  };
-
-  let body = String(tpl || "")
-    .replace(/\{\{([a-z0-9_]+)\}\}/gi, (m, k) => map[k.toLowerCase()] ?? m)
-    .replace(/\{([a-z0-9_]+)\}/gi, (m, k) => map[k.toLowerCase()] ?? m);
-
-  const summary = buildShipmentEmailSummary(sh, co);
-
-  body = body ? `${body}\n\n${summary}` : summary;
-  const toCandidate = isRet ? (sh.orixe_mail || sh.mail) : sh.mail;
+  const toCandidate = isRecollida ? (sh.orixe_mail || sh.mail) : sh.mail;
   const to = toCandidate && toCandidate.includes("@") ? toCandidate : "";
-  const ccMail = (isRet || isWithRet) ? (sh.dest_mail || co.email) : co.email;
-  const cc = (ccMail && ccMail !== to) ? `&cc=${encodeURIComponent(ccMail)}` : "";
-  const subject = `[${sh.curier}] ${displayTipo(sh.tipo)} — ${sh.id_envio || "#" + sh.id}`;
-  location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}${cc}&body=${encodeURIComponent(body)}`;
+  const ccMail = (isRecollida || isWithRet) ? (sh.dest_mail || co.email) : co.email;
+  const cc = (ccMail && ccMail !== to) ? ccMail : "";
+  const subject = `[${sh.curier}] ${displayTipo(sh.tipo)} - ${sh.id_envio || "#" + sh.id}`;
+  const slugRef = String(sh.id_envio && !String(sh.id_envio).toLowerCase().startsWith("pdt.") ? sh.id_envio : `envio-${sh.id}`)
+    .replace(/[^a-zA-Z0-9_-]+/g, "-");
+
+  pendingEmailDraft = { to, cc, subject, plainBody, htmlBody, filename: `correo-${slugRef}.eml` };
+
+  if (el("ep-to")) el("ep-to").textContent = to || "(Sen correo destinatario)";
+  if (el("ep-cc-wrap") && el("ep-cc")) {
+    el("ep-cc-wrap").classList.toggle("hidden", !cc);
+    el("ep-cc").textContent = cc;
+  }
+  if (el("ep-subject")) el("ep-subject").textContent = subject;
+  if (el("email-preview-canvas")) el("email-preview-canvas").innerHTML = htmlBody;
+
+  const modal = el("modal-email-preview");
+  if (modal) {
+    modal.classList.remove("hidden");
+    modal.classList.add("flex");
+  }
 }
 
 // Address Book Autocomplete inside Shipment Modal
@@ -2538,6 +2501,41 @@ function wireEvents() {
   };
   el("btn-close-ann-modal")?.addEventListener("click", closeAnn);
   el("btn-ack-ann-modal")?.addEventListener("click", closeAnn);
+
+  const closeEmailPreview = () => {
+    const m = el("modal-email-preview");
+    if (!m) return;
+    m.classList.add("hidden");
+    m.classList.remove("flex");
+  };
+  el("btn-close-email-preview")?.addEventListener("click", closeEmailPreview);
+  el("btn-cancel-email-preview")?.addEventListener("click", closeEmailPreview);
+
+  el("btn-email-copy-html")?.addEventListener("click", async () => {
+    if (!pendingEmailDraft) return;
+    try {
+      const mode = await copyRichEmailToClipboard(pendingEmailDraft.htmlBody, pendingEmailDraft.plainBody);
+      showToast(mode === "rich"
+        ? "Táboa e formato copiados! Pega no teu correo con Ctrl+V"
+        : "Texto copiado ao portapapeis");
+    } catch {
+      showToast("Non se puido copiar o correo");
+    }
+  });
+
+  el("btn-email-download-eml")?.addEventListener("click", () => {
+    if (!pendingEmailDraft) return;
+    downloadEmlDraft(pendingEmailDraft);
+    showToast("Borrador .eml (HTML) descargado");
+    closeEmailPreview();
+  });
+
+  el("btn-email-open-plain")?.addEventListener("click", () => {
+    if (!pendingEmailDraft) return;
+    const { to, cc, subject, plainBody } = pendingEmailDraft;
+    closeEmailPreview();
+    location.href = buildSafeMailtoHref({ to, cc, subject, body: plainBody });
+  });
 
   window.addEventListener("hashchange", processHash);
 }

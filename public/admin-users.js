@@ -5,8 +5,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const user = await requireAuthOrRedirect(); 
   if (user) {
     let savedTheme = user.theme || localStorage.getItem("holotracking_theme") || "auto";
-    let savedColor = user.accent_color || localStorage.getItem("holotracking_accent") || "#f05a28";
-    let savedRgb = user.accent_color_rgb || localStorage.getItem("holotracking_accent_rgb") || "240, 90, 40";
+    let savedColor = user.accent_color || localStorage.getItem("holotracking_accent") || "#8b6cef";
+    let savedRgb = user.accent_color_rgb || localStorage.getItem("holotracking_accent_rgb") || "139, 108, 239";
     applyTheme(savedTheme);
     applyAccentColor(savedColor, savedRgb);
   }
@@ -23,8 +23,8 @@ function applyTheme(th) {
 }
 
 function applyAccentColor(color, rgb) {
-    const c = color || "#f05a28";
-    const r = rgb || "240, 90, 40";
+    const c = color || "#8b6cef";
+    const r = rgb || "139, 108, 239";
     localStorage.setItem("holotracking_accent", c);
     localStorage.setItem("holotracking_accent_rgb", r);
     document.documentElement.style.setProperty('--accent', c);

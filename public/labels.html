@@ -179,12 +179,8 @@
         <option value="thermal">Etiqueta Térmica (10 × 15 cm)</option>
       </select>
 
-      <button id="btnCopyEmail" type="button" class="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs font-medium px-3 py-2 rounded-lg cursor-pointer transition">
-        Copiar Texto
-      </button>
-
       <button id="btnEmail" type="button" class="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-100 text-xs font-medium px-3 py-2 rounded-lg cursor-pointer transition">
-        Email
+        Tramitar Correo
       </button>
 
       <button id="btnPrint" type="button" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer transition">
@@ -194,6 +190,36 @@
   </div>
 
   <div id="labelsRoot" class="p-6 flex flex-col items-center gap-6"></div>
+
+  <!-- Modal Vista Previa Correo en Etiquetas -->
+  <div id="modal-labels-email" class="no-print fixed inset-0 bg-black/70 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-zinc-900 border border-zinc-700 rounded-2xl w-full max-w-3xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-zinc-100">
+      <div class="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-base font-bold">Tramitar Correo</h3>
+          <p class="text-[11px] text-zinc-400">Descarga un borrador <code class="font-mono">.eml</code> coa táboa HTML para Outlook/escritorio ou envía directamente en texto plano.</p>
+        </div>
+        <button id="btn-le-close" type="button" class="p-1.5 rounded-md hover:bg-zinc-800 text-zinc-300">✕</button>
+      </div>
+      <div class="px-5 py-2.5 border-b border-zinc-800 bg-zinc-950/60 text-xs space-y-1">
+        <div><span class="text-zinc-400">Para:</span> <span id="le-to" class="font-mono">—</span> <span id="le-cc-wrap" class="ml-3 hidden"><span class="text-zinc-400">CC:</span> <span id="le-cc" class="font-mono"></span></span></div>
+        <div><span class="text-zinc-400">Asunto:</span> <strong id="le-subject"></strong></div>
+      </div>
+      <div class="p-5 overflow-y-auto flex-1 bg-zinc-950/40">
+        <div id="le-preview-canvas" class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm overflow-x-auto text-slate-900"></div>
+      </div>
+      <div class="px-5 py-3.5 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <button id="btn-le-cancel" type="button" class="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs cursor-pointer">Pechar</button>
+          <button id="btn-le-copy-html" type="button" class="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs cursor-pointer">Copiar táboa</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-le-open-plain" type="button" class="px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-xs font-medium cursor-pointer">Enviar como texto plano</button>
+          <button id="btn-le-download-eml" type="button" class="px-4 py-2 rounded-lg bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold cursor-pointer">Descargar .eml (HTML)</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div id="toastContainer" class="fixed bottom-4 right-4 px-4 py-2.5 rounded-lg text-xs font-medium shadow-xl border border-zinc-700 bg-zinc-900 text-zinc-100 hidden z-50"></div>
 

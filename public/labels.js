@@ -1,5 +1,5 @@
 import { requireAuthOrRedirect } from "/auth.js";
-import { loadAndApplyBranding, buildShipmentEmailSummary } from "/branding.js";
+import { loadAndApplyBranding, applyEmailTemplateVars, markdownToPlainText, buildShipmentEmailSummary, buildShipmentEmailHTML, copyRichEmailToClipboard, buildSafeMailtoHref, downloadEmlDraft } from "/branding.js";
 
 function el(id) {
   return document.getElementById(id);
@@ -76,60 +76,7 @@ function displayTipo(tipo) {
 }
 
 function applyTemplate(tpl, sh, co) {
-  const tipoKey = normalizeTipo(sh.tipo);
-  const isRet = tipoKey === "recollida";
-  const isWithRet = tipoKey === "envio_con_recollida";
-  const coAddr = [co.address, co.city].filter(Boolean).join(", ");
-  const destAddr = [sh.direccion, sh.destino].filter(Boolean).join(", ");
-  const retOrigEmpresa = sh.orixe_empresa || (sh.orixe ? sh.orixe.split(" · ")[0] : "") || sh.empresa || "";
-  const retOrigAddr = [sh.orixe_direccion, sh.orixe_destino].filter(Boolean).join(", ") || sh.orixe || destAddr || "";
-  const retDestEmpresa = sh.dest_empresa || co.name || sh.empresa || "";
-  const retDestContacto = sh.dest_contacto || sh.user_destino || co.name || "Recepción Devolucións";
-  const retDestCity = sh.dest_destino || co.city || sh.destino || "";
-  const retDestDir = sh.dest_direccion || co.address || sh.direccion || "";
-  const retDestTel = sh.dest_telefono || co.phone || sh.telefono || "";
-  const retDestAddr = [retDestDir, retDestCity].filter(Boolean).join(", ") || coAddr || destAddr;
-
-  const origMail = isRet ? (sh.orixe_mail || "") : (co.email || "");
-  const destMail = isRet ? (sh.dest_mail || co.email || sh.mail || "") : (sh.mail || "");
-  const retDestMail = sh.dest_mail || co.email || "";
-
-  const map = {
-    empresa: isRet ? retDestEmpresa : (sh.empresa || ""),
-    expedicion: sh.id_envio || "",
-    id_seguimento: sh.id_envio || "",
-    bultos: String(sh.unidades ?? 1),
-    telefono: isRet ? retDestTel : (sh.telefono || ""),
-    mail: isRet ? (sh.orixe_mail || sh.mail || "") : (sh.mail || ""),
-    orixe_mail: origMail,
-    destino_mail: destMail,
-    retorno_destino_mail: retDestMail,
-    direccion: isRet ? retDestDir : (sh.direccion || ""),
-    usuario: isRet ? retDestContacto : (sh.user_destino || ""),
-    curier: sh.curier || "",
-    tipo: displayTipo(sh.tipo),
-    data_solicitude: sh.data_solicitude?.slice(0, 10) || "",
-    destino: isRet ? retDestCity : (sh.destino || ""),
-    referencia: `#${sh.id}`,
-    codigo: sh.id_envio || "Pdt. Expedición",
-    operador: sh.curier || "",
-    orixe_nome: isRet ? retOrigEmpresa : (co.name || ""),
-    orixe_direccion: isRet ? retOrigAddr : (sh.orixe || coAddr),
-    destino_nome: isRet ? retDestEmpresa : (sh.empresa || ""),
-    destino_contacto: isRet ? retDestContacto : (sh.user_destino || ""),
-    destino_direccion: isRet ? retDestAddr : destAddr,
-    retorno_destino_nome: retDestEmpresa,
-    retorno_destino_contacto: retDestContacto,
-    retorno_destino_direccion: retDestAddr,
-    retorno_destino_telefono: retDestTel,
-    tramitado_por: sh.solicitante || "",
-    observacions: sh.descricion || "",
-    descricion: sh.descricion || "",
-    envio_con_retorno: isWithRet ? "Si" : "Non"
-  };
-  return String(tpl || "")
-    .replace(/\{\{([a-z0-9_]+)\}\}/gi, (m, k) => map[k.toLowerCase()] ?? m)
-    .replace(/\{([a-z0-9_]+)\}/gi, (m, k) => map[k.toLowerCase()] ?? m);
+  return applyEmailTemplateVars(tpl, sh, co, __branding.siteName);
 }
 
 function shipmentBlock(sh, co = {}) {
@@ -282,30 +229,29 @@ async function getEmailData() {
   }
 
   const list = __shipments;
-  const types = new Set(list.map((s) => normalizeTipo(s.tipo)));
-  let selectedTpl = (__tpls && __tpls.default) || __tpl || "";
+  const selectedTpl = (__tpls && __tpls.default) || __tpl || "";
 
-  if (types.size === 1) {
-    const type = [...types][0];
-    if (type === "envio" && __tpls?.envio) selectedTpl = __tpls.envio;
-    else if (type === "recollida" && __tpls?.recollida) selectedTpl = __tpls.recollida;
-    else if (type === "envio_con_recollida" && __tpls?.envio_con_recollida) selectedTpl = __tpls.envio_con_recollida;
-  }
-
-  let body = list.length === 1 ? applyTemplate(selectedTpl, list[0], __company) : (selectedTpl || "");
-  if (body) body += "\n\n";
+  let introPlain = list.length === 1 ? markdownToPlainText(applyTemplate(selectedTpl, list[0], __company)) : markdownToPlainText(selectedTpl || "");
+  let body = introPlain ? `${introPlain}\n\n` : "";
   body += list.map((s) => shipmentBlock(s, __company)).join("\n\n---\n\n");
+
+  const html = list
+    .map((s, idx) => buildShipmentEmailHTML(s, __company, (idx === 0 || list.length === 1) ? selectedTpl : "", __branding.siteName))
+    .join('<hr style="border:none;border-top:2px solid #e2e8f0;margin:20px 0;" />');
 
   const single = list.length === 1 ? list[0] : null;
   const toRaw = single ? (normalizeTipo(single.tipo) === "recollida" ? (single.orixe_mail || single.mail) : single.mail) : "";
   const to = toRaw && toRaw.includes("@") ? toRaw : "";
-  const ccMail = single?.dest_mail || __company.email;
-  const cc = (ccMail && ccMail !== to) ? `&cc=${encodeURIComponent(ccMail)}` : "";
+  const ccMail = single?.dest_mail || __company.email || "";
+  const cc = (ccMail && ccMail !== to) ? ccMail : "";
   const subject = list.length === 1
-    ? `Etiqueta ${list[0].id_envio || "#" + list[0].id} - ${list[0].user_destino}`
+    ? `[${list[0].curier || "Envío"}] ${displayTipo(list[0].tipo)} - ${list[0].id_envio || "#" + list[0].id}`
     : `Etiquetas (${list.length})`;
+  const filename = single
+    ? `correo-${String(single.id_envio && !String(single.id_envio).toLowerCase().startsWith("pdt.") ? single.id_envio : `envio-${single.id}`).replace(/[^a-zA-Z0-9_-]+/g, "-")}.eml`
+    : `correos-lote-${list.length}.eml`;
 
-  return { to, cc, subject, body };
+  return { to, cc, subject, body, html, filename };
 }
 
 document.addEventListener("DOMContentLoaded", async () => {
@@ -345,20 +291,61 @@ document.addEventListener("DOMContentLoaded", async () => {
     else location.href = "/";
   });
 
+  let currentDraft = null;
+  const closeModal = () => {
+    const m = el("modal-labels-email");
+    if (!m) return;
+    m.classList.add("hidden");
+    m.classList.remove("flex");
+  };
+  el("btn-le-close")?.addEventListener("click", closeModal);
+  el("btn-le-cancel")?.addEventListener("click", closeModal);
+
   el("btnEmail")?.addEventListener("click", async () => {
     const d = await getEmailData();
     if (!d) return;
-    location.href = `mailto:${encodeURIComponent(d.to)}?subject=${encodeURIComponent(d.subject)}${d.cc}&body=${encodeURIComponent(d.body)}`;
+    currentDraft = d;
+    if (el("le-to")) el("le-to").textContent = d.to || "(Sen correo destinatario)";
+    if (el("le-cc-wrap") && el("le-cc")) {
+      el("le-cc-wrap").classList.toggle("hidden", !d.cc);
+      el("le-cc").textContent = d.cc;
+    }
+    if (el("le-subject")) el("le-subject").textContent = d.subject;
+    if (el("le-preview-canvas")) el("le-preview-canvas").innerHTML = d.html;
+    const m = el("modal-labels-email");
+    if (m) {
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
   });
 
-  el("btnCopyEmail")?.addEventListener("click", async () => {
+  el("btn-le-copy-html")?.addEventListener("click", async () => {
+    if (!currentDraft) return;
     try {
-      const d = await getEmailData();
-      if (!d) return;
-      await navigator.clipboard.writeText(d.body);
-      showToast("Texto copiado ao portapapeis");
+      const mode = await copyRichEmailToClipboard(currentDraft.html, currentDraft.body);
+      showToast(mode === "rich" ? "Táboa copiada! Pega con Ctrl+V" : "Texto copiado ao portapapeis");
     } catch {
-      showToast("Non se puido copiar o texto");
+      showToast("Non se puido copiar");
     }
+  });
+
+  el("btn-le-open-plain")?.addEventListener("click", () => {
+    if (!currentDraft) return;
+    closeModal();
+    location.href = buildSafeMailtoHref({ to: currentDraft.to, cc: currentDraft.cc, subject: currentDraft.subject, body: currentDraft.body });
+  });
+
+  el("btn-le-download-eml")?.addEventListener("click", () => {
+    if (!currentDraft) return;
+    downloadEmlDraft({
+      to: currentDraft.to,
+      cc: currentDraft.cc,
+      subject: currentDraft.subject,
+      plainBody: currentDraft.body,
+      htmlBody: currentDraft.html,
+      filename: currentDraft.filename
+    });
+    showToast("Borrador .eml (HTML) descargado");
+    closeModal();
   });
 });

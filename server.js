@@ -74,8 +74,8 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL DEFAULT 'user',
   disabled INTEGER NOT NULL DEFAULT 0,
   theme TEXT DEFAULT 'auto',
-  accent_color TEXT DEFAULT '#f05a28',
-  accent_color_rgb TEXT DEFAULT '240, 90, 40',
+  accent_color TEXT DEFAULT '#8b6cef',
+  accent_color_rgb TEXT DEFAULT '139, 108, 239',
   created_at TEXT NOT NULL
 );
 
@@ -122,8 +122,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   ensureColumn("options", "sort_order", "sort_order INTEGER NOT NULL DEFAULT 0");
   ensureColumn("users", "full_name", "full_name TEXT");
   ensureColumn("users", "theme", "theme TEXT DEFAULT 'auto'");
-  ensureColumn("users", "accent_color", "accent_color TEXT DEFAULT '#f05a28'");
-  ensureColumn("users", "accent_color_rgb", "accent_color_rgb TEXT DEFAULT '240, 90, 40'");
+  ensureColumn("users", "accent_color", "accent_color TEXT DEFAULT '#8b6cef'");
+  ensureColumn("users", "accent_color_rgb", "accent_color_rgb TEXT DEFAULT '139, 108, 239'");
   ensureColumn("users", "last_seen_announcement_id", "last_seen_announcement_id INTEGER NOT NULL DEFAULT 0");
 
   // Indexes (safe)
@@ -162,6 +162,13 @@ CREATE TABLE IF NOT EXISTS sessions (
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
+
+  // Migración única para actualizar os usuarios co antigo laranxa por defecto ao púrpura Obsidian (#8b6cef)
+  const migratedObsidian = db.prepare("SELECT value FROM settings WHERE key='migrated_default_accent_obsidian'").get();
+  if (!migratedObsidian) {
+    db.prepare("UPDATE users SET accent_color='#8b6cef', accent_color_rgb='139, 108, 239' WHERE accent_color IS NULL OR lower(accent_color) = '#f05a28'").run();
+    db.prepare("INSERT INTO settings(key, value) VALUES('migrated_default_accent_obsidian', '1') ON CONFLICT(key) DO UPDATE SET value='1'").run();
+  }
 }
 
 
@@ -535,8 +542,8 @@ app.post("/api/auth/login", (req, res) => {
       full_name: u.full_name,
       role: u.role,
       theme: u.theme || 'auto',
-      accent_color: u.accent_color || '#f05a28',
-      accent_color_rgb: u.accent_color_rgb || '240, 90, 40'
+      accent_color: u.accent_color || '#8b6cef',
+      accent_color_rgb: u.accent_color_rgb || '139, 108, 239'
     }
   });
 });
@@ -560,8 +567,8 @@ app.get("/api/auth/me", (req, res) => {
       full_name: user.full_name,
       role: user.role,
       theme: user.theme || 'auto',
-      accent_color: user.accent_color || '#f05a28',
-      accent_color_rgb: user.accent_color_rgb || '240, 90, 40'
+      accent_color: user.accent_color || '#8b6cef',
+      accent_color_rgb: user.accent_color_rgb || '139, 108, 239'
     }
   });
 });
@@ -1282,34 +1289,35 @@ app.put('/api/settings/email_template', requireAdmin, (req, res) => {
 
 
 
-// Nova API: plantillas por tipo (e fallback á xeral)
+// API unificada: unha única plantilla de correo (con compatibilidade cara atrás)
 app.get('/api/settings/email_templates', (req, res) => {
   const getVal = (k) => {
     const r = db.prepare("SELECT value FROM settings WHERE key=?").get(k);
     return r ? String(r.value || '') : '';
   };
-  const templates = {
-    default: getVal('email_template_default') || getVal('email_template') || '',
-    envio: getVal('email_template_envio') || '',
-    recollida: getVal('email_template_recollida') || '',
-    envio_con_recollida: getVal('email_template_envio_con_recollida') || ''
-  };
-  res.json({ templates });
+  const unified = getVal('email_template_default') || getVal('email_template') || '';
+  res.json({
+    template: unified,
+    templates: {
+      default: unified
+    }
+  });
 });
 
 app.put('/api/settings/email_templates', requireAdmin, (req, res) => {
-  const { templates } = req.body || {};
+  const { templates, template } = req.body || {};
   const t = (templates && typeof templates === 'object') ? templates : {};
   const norm = (v) => (v === undefined || v === null) ? '' : String(v);
   const up = db.prepare("INSERT INTO settings(key,value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
 
-  const def = norm(t.default);
+  const def = norm(template !== undefined ? template : t.default);
   up.run('email_template_default', def);
-  up.run('email_template', def); // compat
+  up.run('email_template', def);
 
-  up.run('email_template_envio', norm(t.envio));
-  up.run('email_template_recollida', norm(t.recollida));
-  up.run('email_template_envio_con_recollida', norm(t.envio_con_recollida));
+  // Limpamos as antigas variantes por tipo para manter unha única plantilla
+  up.run('email_template_envio', '');
+  up.run('email_template_recollida', '');
+  up.run('email_template_envio_con_recollida', '');
 
   res.json({ ok: true });
 });
